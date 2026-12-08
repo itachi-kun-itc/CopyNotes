@@ -96,10 +96,57 @@
   const deviceTab = document.querySelector('#deviceTab');
   const sharedTab = document.querySelector('#sharedTab');
   const groupTab = document.querySelector('#groupTab');
+  const categoryBar = document.querySelector('#categoryBar');
+  const categoryChoices = document.querySelector('#categoryChoices');
+  const otherCategoryButton = document.querySelector('#otherCategory');
+  const addCategoryButton = document.querySelector('#addCategory');
+  const categoryActions = document.querySelector('#categoryActions');
+  const defaultCategories = () => [{ id: 'other', name: 'その他' }];
+  function normalizeCategories(value) {
+    if (!Array.isArray(value)) return defaultCategories();
+    const ids = new Set(), names = new Set(['その他'.toLocaleLowerCase('ja')]);
+    const result = [];
+    ids.add('other');
+    for (const item of value) {
+      if (!item || typeof item.id !== 'string' || typeof item.name !== 'string' || item.id === 'other') continue;
+      const name = item.name.trim(), normalized = name.toLocaleLowerCase('ja');
+      if (!name || Array.from(name).length > 40 || ids.has(item.id) || names.has(normalized)) continue;
+      ids.add(item.id); names.add(normalized); result.push({ id: item.id, name });
+      if (result.length === 99) break;
+    }
+    return [...result, ...defaultCategories()];
+  }
+  const categoryCacheKey = (workspace, room) => 'copynotes.categories.v1.' + workspace + (workspace === 'device' ? '' : '.' + room);
+  function readCategoryCache(workspace, room = '') {
+    try {
+      const value = JSON.parse(localStorage.getItem(categoryCacheKey(workspace, room)) || 'null');
+      const legacy = Array.isArray(value) ? { categories: value } : value;
+      return { categories: normalizeCategories(legacy?.categories), dirty: Boolean(legacy?.dirty), mutationId: legacy?.mutationId || null,
+        selectedCategoryId: legacy?.selectedCategoryId || 'other' };
+    } catch { return { categories: defaultCategories(), dirty: false, mutationId: null, selectedCategoryId: 'other' }; }
+  }
+  function writeCategoryCache(workspace, room, state) {
+    try { localStorage.setItem(categoryCacheKey(workspace, room), JSON.stringify({ categories: state.categories,
+      dirty: Boolean(state.categoriesDirty), mutationId: state.categoriesMutationId || null,
+      selectedCategoryId: state.selectedCategoryId || 'other' })); }
+    catch { storageWarning(); }
+  }
   let tabMotion;
   const syncStatus = document.querySelector('#syncStatus');
   const sharingLogin = document.querySelector('#sharingLogin');
   const loginDialog = document.querySelector('#loginDialog');
+  const categoryDialog = document.querySelector('#categoryDialog');
+  const deleteCategoryDialog = document.querySelector('#deleteCategoryDialog');
+  const categoryForm = document.querySelector('#categoryForm');
+  const categoryTitle = document.querySelector('#categoryTitle');
+  const categoryNameInput = document.querySelector('#categoryName');
+  const categoryNameError = document.querySelector('#categoryNameError');
+  const closeCategoryDialog = document.querySelector('#closeCategoryDialog');
+  const cancelCategoryDialog = document.querySelector('#cancelCategoryDialog');
+  const deleteCategoryHelp = document.querySelector('#deleteCategoryHelp');
+  const closeDeleteCategoryDialog = document.querySelector('#closeDeleteCategoryDialog');
+  const confirmDeleteCategoryButton = document.querySelector('#confirmDeleteCategory');
+  const cancelDeleteCategoryButton = document.querySelector('#cancelDeleteCategory');
   const loginForm = document.querySelector('#loginForm');
   const loginFields = document.querySelector('#loginFields');
   const loginTitle = document.querySelector('#loginTitle');
@@ -109,7 +156,7 @@
   const loginSubmit = document.querySelector('#loginSubmit');
   const logoutButton = document.querySelector('#logoutButton');
   const closeLogin = document.querySelector('#closeLogin');
-  const modalDialogs = [loginDialog, settingsDialog];
+  const modalDialogs = [loginDialog, categoryDialog, deleteCategoryDialog, settingsDialog];
   const modalBackdrop = document.querySelector('#modalBackdrop');
   const returnFocus = new Map();
   const currentModal = () => modalDialogs.find(dialog => dialog.open);
@@ -122,7 +169,7 @@
     document.querySelector('.notes').inert = false;
     menu.inert = false;
   }
-  function openModal(dialog) {
+  function openModal(dialog, { focusTarget = null, returnTarget = null } = {}) {
     if (dialog.open) return;
     const previousFocus = document.activeElement;
     if (!currentModal()) {
@@ -134,8 +181,8 @@
     }
     for (const other of modalDialogs) if (other !== dialog && other.open) other.close();
     closeMenu();
-    returnFocus.set(dialog, previousFocus && !modalDialogs.some(item => item.contains(previousFocus))
-      ? previousFocus : dialog === settingsDialog ? settingsButton : accountButton);
+    returnFocus.set(dialog, returnTarget || (previousFocus && !modalDialogs.some(item => item.contains(previousFocus))
+      ? previousFocus : dialog === settingsDialog ? settingsButton : dialog === categoryDialog ? addCategoryButton : accountButton));
     document.documentElement.dataset.overlayOpen = 'true';
     modalBackdrop.hidden = false;
     document.querySelector('.notes').inert = true;
@@ -144,10 +191,8 @@
       // Avoid the native modal/top-layer compositor: iOS Home Screen apps can
       // freeze their status-bar tint until a showModal() dialog is dismissed.
       dialog.show();
-      // The dialog's autofocus target is its noninteractive container, so the
-      // browser never selects a button/input or opens the software keyboard.
-      // Clear that transient focus; Tab navigation still starts inside it.
-      if (dialog.contains(document.activeElement)) document.activeElement.blur();
+      if (focusTarget) focusTarget.focus({ preventScroll: true });
+      else if (dialog.contains(document.activeElement)) document.activeElement.blur();
     } catch (error) { returnFocus.delete(dialog); releaseModalLayout(); throw error; }
   }
   for (const dialog of modalDialogs) {
@@ -181,6 +226,10 @@
   }, { capture: true });
   const deviceStore = CopyNotesDeviceStorage.create(noteStorage, storageWarning);
   const noteOrder = CopyNotesReorder.createOrderStore(localStorage, storageWarning);
+  const deviceCategoryState = readCategoryCache('device');
+  let deviceCategories = deviceCategoryState.categories;
+  let deviceSelectedCategoryId = 'other';
+  writeCategoryCache('device', '', { categories: deviceCategories, selectedCategoryId: 'other' });
   let deviceNotes = deviceStore.load();
   let sharedNotes = [];
   let activeTab = 'device';
@@ -190,11 +239,38 @@
   let cloudMessage = '';
   let cloudTab = 'shared';
   const cloudStates = {
-    shared: { authenticated: false, roomId: null, notes: [], message: '' },
-    group: { authenticated: false, roomId: null, notes: [], message: '' },
+    shared: { authenticated: false, roomId: null, notes: [], message: '', categories: defaultCategories(), categoriesDirty: false, categoriesMutationId: null, selectedCategoryId: 'other' },
+    group: { authenticated: false, roomId: null, notes: [], message: '', categories: defaultCategories(), categoriesDirty: false, categoriesMutationId: null, selectedCategoryId: 'other' },
   };
+  function loadCloudCategoryCache(workspace, state, resetSelection = false) {
+    if (!state.roomId) return;
+    const cached = readCategoryCache(workspace, state.roomId);
+    state.categories = cached.categories; state.categoriesDirty = cached.dirty;
+    state.categoriesMutationId = cached.mutationId;
+    state.selectedCategoryId = resetSelection ? 'other' : cached.selectedCategoryId;
+    if (resetSelection) writeCategoryCache(workspace, state.roomId, state);
+  }
+  function currentCategories() { return activeTab === 'device' ? deviceCategories : cloudStates[cloudTab].categories; }
+  function currentCategoryId() {
+    const value = activeTab === 'device' ? deviceSelectedCategoryId : cloudStates[cloudTab].selectedCategoryId;
+    return currentCategories().some(category => category.id === value) ? value : 'other';
+  }
+  function setCurrentCategoryId(value) {
+    const id = currentCategories().some(category => category.id === value) ? value : 'other';
+    if (activeTab === 'device') {
+      deviceSelectedCategoryId = id;
+      writeCategoryCache('device', '', { categories: deviceCategories, selectedCategoryId: id });
+    } else {
+      const state = cloudStates[cloudTab]; state.selectedCategoryId = id;
+      if (state.roomId) writeCategoryCache(cloudTab, state.roomId, state);
+    }
+  }
+  function filterNotesByCategory() {
+    const selected = currentCategoryId();
+    for (const row of list.children) row.hidden = (row.dataset.categoryId || 'other') !== selected;
+  }
   function rememberCloud() {
-    cloudStates[cloudTab] = { authenticated, roomId, notes: sharedNotes, message: cloudMessage };
+    cloudStates[cloudTab] = { ...cloudStates[cloudTab], authenticated, roomId, notes: sharedNotes, message: cloudMessage };
   }
   function selectCloud(workspace) {
     rememberCloud();
@@ -246,7 +322,7 @@
   function hasPendingCloud() {
     rememberCloud();
     return Object.values(cloudStates).some(state => state.authenticated &&
-      (pendingOperations(state.notes).length || noteOrder.pending('shared.' + state.roomId)));
+      (state.categoriesDirty || pendingOperations(state.notes).length || noteOrder.pending('shared.' + state.roomId)));
   }
   async function syncWorkspaces() {
     const selected = cloudTab;
@@ -254,13 +330,13 @@
     if (authenticated) success = await cloudAction(true, false, true);
     const other = selected === 'shared' ? 'group' : 'shared';
     const state = cloudStates[other];
-    if (state.authenticated && (pendingOperations(state.notes).length || noteOrder.pending('shared.' + state.roomId))) {
+    if (state.authenticated && (state.categoriesDirty || pendingOperations(state.notes).length || noteOrder.pending('shared.' + state.roomId))) {
       const result = await cloudAction(true, false, true, other);
       success = result !== false && success;
     }
     return success;
   }
-  function interactionActive() { return preparingImages > 0 || composingInputs.size > 0 || touch.active || reorder.active || removingCount > 0; }
+  function interactionActive() { return preparingImages > 0 || composingInputs.size > 0 || touch.active || reorder.active || removingCount > 0 || categoryDialog.open || deleteCategoryDialog.open; }
   function releaseIdle() {
     // compositionend can precede the final input event; merge after both.
     setTimeout(() => {
@@ -331,12 +407,12 @@
   function saveNotes() {
     if (activeTab === 'device') {
       persistDevice(Array.from(list.querySelectorAll('.note-row:not(.is-removing)'), row => ({
-        id: row.dataset.noteId, text: row.querySelector('textarea').value, images: [...row.noteImages],
+        id: row.dataset.noteId, text: row.querySelector('textarea').value, images: [...row.noteImages], categoryId: row.dataset.categoryId || 'other',
       })));
     } else if (authenticated) {
-      const visible = new Map(Array.from(list.children).filter(row => !row.classList.contains('is-removing')).map(row => [row.dataset.noteId, { text: row.querySelector('textarea').value, images: row.noteImages }]));
+      const visible = new Map(Array.from(list.children).filter(row => !row.classList.contains('is-removing')).map(row => [row.dataset.noteId, { text: row.querySelector('textarea').value, images: row.noteImages, categoryId: row.dataset.categoryId || 'other' }]));
       sharedNotes = sharedNotes.filter(note => {
-        if (visible.has(note.id)) sharing.update(note, visible.get(note.id).text, inFlightIds.has(note.id) || Boolean(note.pendingMutationId), visible.get(note.id).images);
+        if (visible.has(note.id)) sharing.update(note, visible.get(note.id).text, inFlightIds.has(note.id) || Boolean(note.pendingMutationId), visible.get(note.id).images, visible.get(note.id).categoryId);
         else if (!note.deleted) {
           if (note.version === 0 && !inFlightIds.has(note.id) && !note.pendingMutationId) return false;
           sharing.remove(note);
@@ -369,6 +445,7 @@
   function updateWorkspace() {
     const shared = activeTab !== 'device';
     const workspaceLabel = cloudTab === 'group' ? 'グループ' : '共有';
+    updateCategoryBar();
     updateImageButtons();
     for (const row of list.children) updateVideoStatus(row);
     document.querySelector('.workspace-tabs').dataset.active = activeTab;
@@ -411,11 +488,202 @@
       ? '発行済みのグループ番号（G＋数字4桁）で、複数人とメモを共有できます。'
       : '発行済みのログイン番号で、メモを共有できます。';
     syncStatus.hidden = !shared;
-    const pending = pendingOperations().length + Number(Boolean(pendingOrder()));
+    const pending = pendingOperations().length + Number(Boolean(pendingOrder())) + Number(Boolean(cloudStates[cloudTab].categoriesDirty));
     syncStatus.textContent = !authenticated
       ? (cloudTab === 'group' ? 'G＋数字4桁でグループにログイン' : '5桁の番号でログインして共有')
       : cloudMessage || (busy && !backgroundSync ? '接続中…' : pending ? '自動同期待ち ' + pending + '件' : '自動同期');
   }
+
+  function updateCategoryBar() {
+    const categories = currentCategories();
+    const signature = JSON.stringify(categories.filter(category => category.id !== 'other'));
+    if (categoryChoices.dataset.signature !== signature) {
+      categoryChoices.replaceChildren();
+      for (const category of categories.filter(item => item.id !== 'other')) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'category-button'; button.dataset.categoryId = category.id;
+        button.textContent = category.name; button.setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-haspopup', 'true'); button.setAttribute('aria-controls', 'categoryActions'); button.setAttribute('aria-expanded', 'false');
+        categoryChoices.append(button);
+      }
+      categoryChoices.dataset.signature = signature;
+    }
+    const selected = currentCategoryId();
+    for (const button of categoryChoices.children) button.setAttribute('aria-pressed', String(button.dataset.categoryId === selected));
+    otherCategoryButton?.setAttribute('aria-pressed', String(selected === 'other'));
+    addCategoryButton.disabled = busy || activeTab !== 'device' && !authenticated || categories.length >= 100;
+    addCategoryButton.title = categories.length >= 100 ? '小タブは100個までです' : '小タブを追加';
+    if (activeTab !== 'device' && !authenticated) closeCategoryActions();
+  }
+
+  function closeCategoryActions() {
+    categoryActions.hidden = true;
+    delete categoryActions.dataset.categoryId;
+    categoryChoices.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
+  }
+
+  function openCategoryActions(button) {
+    const id = button?.dataset.categoryId;
+    if (!id || id === 'other' || busy || activeTab !== 'device' && !authenticated) { closeCategoryActions(); return false; }
+    closeCategoryActions();
+    categoryActions.dataset.categoryId = id;
+    categoryActions.hidden = false;
+    const barRect = categoryBar.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    const menuWidth = categoryActions.getBoundingClientRect().width;
+    const left = Math.max(0, Math.min(barRect.width - menuWidth,
+      buttonRect.left - barRect.left + (buttonRect.width - menuWidth) / 2));
+    categoryActions.style.left = `${left}px`;
+    button.setAttribute('aria-expanded', 'true');
+    return true;
+  }
+
+  function updateCategories(categories, { select = null, deletedId = null } = {}) {
+    const normalized = normalizeCategories(categories);
+    if (activeTab === 'device') {
+      deviceCategories = normalized;
+      writeCategoryCache('device', '', { categories: deviceCategories, selectedCategoryId: select || deviceSelectedCategoryId });
+    } else {
+      const state = cloudStates[cloudTab];
+      state.categories = normalized;
+      state.categoriesDirty = true;
+      state.categoriesMutationId = crypto.randomUUID();
+      if (state.roomId) writeCategoryCache(cloudTab, state.roomId, state);
+    }
+    if (select) setCurrentCategoryId(select);
+    if (deletedId) {
+      const models = activeTab === 'device' ? deviceNotes : sharedNotes;
+      for (const note of models) {
+        if (note.deleted || (note.categoryId || 'other') !== deletedId) continue;
+        if (activeTab === 'device') note.categoryId = 'other';
+        else sharing.update(note, note.text, false, note.images, 'other');
+      }
+      if (activeTab === 'device') persistDevice(deviceNotes);
+      else { persistShared(); autoSync.changed(); }
+    }
+    closeCategoryActions();
+    updateCategoryBar();
+    filterNotesByCategory();
+  }
+
+  function createCategory() {
+    if (addCategoryButton.disabled) return;
+    openCategoryNameDialog();
+  }
+
+  let editingCategoryId = null;
+  function openCategoryNameDialog(categoryId = null, returnTarget = addCategoryButton) {
+    if (busy || activeTab !== 'device' && !authenticated) return;
+    const category = categoryId ? currentCategories().find(item => item.id === categoryId) : null;
+    if (categoryId && (!category || category.id === 'other')) return;
+    editingCategoryId = category?.id || null;
+    categoryTitle.textContent = category ? '小タブ名を変更' : '小タブを追加';
+    categoryNameInput.value = category?.name || '';
+    categoryNameError.textContent = '';
+    closeCategoryActions();
+    openModal(categoryDialog, { focusTarget: categoryNameInput, returnTarget });
+  }
+
+  function saveCategoryName(event) {
+    event.preventDefault();
+    if (busy) return;
+    const name = categoryNameInput.value.trim();
+    if (!name || Array.from(name).length > 40 || /[\u0000-\u001f\u007f]/.test(name)) {
+      categoryNameError.textContent = '小タブ名は1〜40文字で入力してください';
+      categoryNameInput.focus({ preventScroll: true }); return;
+    }
+    if (currentCategories().some(item => item.id !== editingCategoryId && item.name.toLocaleLowerCase('ja') === name.toLocaleLowerCase('ja'))) {
+      categoryNameError.textContent = '同じ名前の小タブがあります';
+      categoryNameInput.focus({ preventScroll: true }); return;
+    }
+    let targetId = editingCategoryId;
+    if (editingCategoryId) {
+      const current = currentCategories().find(item => item.id === editingCategoryId);
+      if (current?.name !== name) updateCategories(currentCategories().map(item => item.id === editingCategoryId ? { ...item, name } : item));
+    } else {
+      const category = { id: crypto.randomUUID(), name };
+      targetId = category.id;
+      updateCategories([category, ...currentCategories()], { select: category.id });
+    }
+    if (activeTab !== 'device') autoSync.changed();
+    const focusTarget = Array.from(categoryChoices.children).find(button => button.dataset.categoryId === targetId) || addCategoryButton;
+    returnFocus.set(categoryDialog, focusTarget);
+    categoryDialog.close();
+  }
+
+  function renameCurrentCategory() {
+    const id = categoryActions.dataset.categoryId;
+    const category = currentCategories().find(item => item.id === id);
+    if (!category || category.id === 'other' || busy) return;
+    const source = Array.from(categoryChoices.children).find(button => button.dataset.categoryId === id);
+    openCategoryNameDialog(id, source);
+  }
+
+  let deletingCategoryId = null;
+  function deleteCurrentCategory() {
+    const id = categoryActions.dataset.categoryId;
+    const category = currentCategories().find(item => item.id === id);
+    if (!category || category.id === 'other' || busy) return;
+    deletingCategoryId = id;
+    deleteCategoryHelp.textContent = `「${category.name}」を削除しますか？中のメモは「その他」に移動します。`;
+    const source = Array.from(categoryChoices.children).find(button => button.dataset.categoryId === id);
+    closeCategoryActions();
+    openModal(deleteCategoryDialog, { focusTarget: cancelDeleteCategoryButton, returnTarget: source || otherCategoryButton });
+  }
+
+  function confirmDeleteCurrentCategory() {
+    const id = deletingCategoryId;
+    const category = currentCategories().find(item => item.id === id);
+    if (!category || category.id === 'other' || busy) { deleteCategoryDialog.close(); return; }
+    saveNotes();
+    updateCategories(currentCategories().filter(item => item.id !== id), { select: 'other', deletedId: id });
+    renderNotes();
+    returnFocus.set(deleteCategoryDialog, otherCategoryButton);
+    deleteCategoryDialog.close();
+    if (activeTab !== 'device') autoSync.changed();
+  }
+
+  let categoryPressTimer = 0;
+  let suppressCategoryClick = false;
+  categoryBar.addEventListener('pointerdown', event => {
+    const button = event.target.closest('.category-button');
+    if (!button || event.pointerType === 'mouse' || event.button !== 0) return;
+    clearTimeout(categoryPressTimer);
+    categoryPressTimer = setTimeout(() => {
+      if (openCategoryActions(button)) {
+        suppressCategoryClick = true;
+        setTimeout(() => { suppressCategoryClick = false; }, 1000);
+      }
+    }, 650);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) categoryBar.addEventListener(type, () => clearTimeout(categoryPressTimer));
+  categoryBar.addEventListener('click', event => {
+    const action = event.target.closest('#renameCategory, #deleteCategory');
+    if (action) { action.id === 'renameCategory' ? renameCurrentCategory() : deleteCurrentCategory(); return; }
+    const button = event.target.closest('.category-button');
+    if (button) {
+      if (suppressCategoryClick) { event.preventDefault(); event.stopPropagation(); suppressCategoryClick = false; return; }
+      setCurrentCategoryId(button.dataset.categoryId); closeCategoryActions();
+      updateCategoryBar(); filterNotesByCategory();
+    }
+  });
+  categoryBar.addEventListener('dblclick', event => {
+    const button = event.target.closest('.category-button');
+    if (!button) return;
+    event.preventDefault(); openCategoryActions(button);
+  });
+  categoryBar.addEventListener('contextmenu', event => {
+    const button = event.target.closest('.category-button');
+    if (!button) return;
+    event.preventDefault(); openCategoryActions(button);
+  });
+  categoryBar.addEventListener('keydown', event => {
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+    const button = event.target.closest('.category-button');
+    if (button) { event.preventDefault(); openCategoryActions(button); }
+  });
+  addCategoryButton.addEventListener('click', createCategory);
+  document.addEventListener('pointerdown', event => { if (!categoryBar.contains(event.target)) closeCategoryActions(); }, true);
 
   function renderNotes(restoreFocus = false, preserved = []) {
     reorder.cancel();
@@ -437,6 +705,7 @@
         let row = existing.get(note.id);
         existing.delete(note.id);
         if (!row) row = addNote(note.text, note);
+        row.dataset.categoryId = note.categoryId || 'other';
         if (!CopyNotesImages.equal(row.noteImages, note.images)) {
           row.noteImages = [...(note.images || [])];
           renderImages(row);
@@ -458,6 +727,7 @@
       else if (authenticated) noteOrder.apply(sharedNotes.filter(note => !note.deleted), orderWorkspace()).forEach(note => addNote(note.text, note));
     }
     labelNotes();
+    filterNotesByCategory();
     updateWorkspace();
     if (focusId) {
       const row = Array.from(list.children).find(row => row.dataset.noteId === focusId);
@@ -480,6 +750,7 @@
     reorder.cancel();
     saveNotes();
     if (tab !== 'device' && tab !== cloudTab) selectCloud(tab);
+    if (tab !== 'device') loadCloudCategoryCache(tab, cloudStates[tab]);
     activeTab = tab;
     renderNotes();
     autoSync.refresh();
@@ -507,7 +778,7 @@
       const response = await fetch(endpoint, {
         method, credentials: crossOriginApi ? 'omit' : 'same-origin', cache: 'no-store', signal: controller.signal,
         headers: { 'Content-Type': 'application/json', 'X-CopyNotes-Workspace': workspace,
-          ...(requestRoom && (path === 'notes' || path === 'note-order' || path.startsWith('images') || path === 'auth' && method === 'DELETE') ? { 'X-CopyNotes-Room': requestRoom } : {}),
+          ...(requestRoom && (path === 'notes' || path === 'categories' || path === 'note-order' || path.startsWith('images') || path === 'auth' && method === 'DELETE') ? { 'X-CopyNotes-Room': requestRoom } : {}),
           ...(crossOriginApi && apiSessions[workspace] ? { Authorization: 'Bearer ' + apiSessions[workspace] } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
@@ -547,6 +818,9 @@
     const transfer = imageTransfers[workspace];
     const orderKey = 'shared.' + expectedRoom;
     const send = (path, method, body) => request(path, method, body, workspace);
+    const sentCategories = synchronize && state.categoriesDirty
+      ? { categories: state.categories, mutationId: state.categoriesMutationId || crypto.randomUUID() } : null;
+    if (sentCategories && !state.categoriesMutationId) state.categoriesMutationId = sentCategories.mutationId;
     const sent = synchronize ? sharing.batch(pendingOperations(state.notes)) : [];
     const sentVideos = sent.flatMap(note => (note.images || []).filter(CopyNotesVideos.referenceId));
     const sentOrder = synchronize ? noteOrder.pending(orderKey) : null;
@@ -562,8 +836,21 @@
     if (!automatic && current()) cloudMessage = synchronize ? '同期中…' : '更新中…';
     updateWorkspace();
     try {
+      if (sentCategories) {
+        const savedCategories = await send('categories', 'POST', sentCategories);
+        if (state.categoriesMutationId === sentCategories.mutationId) {
+          state.categories = normalizeCategories(savedCategories.categories);
+          state.categoriesDirty = false; state.categoriesMutationId = null;
+          writeCategoryCache(workspace, expectedRoom, state);
+        }
+      }
       const operations = await transfer.encode(sent, expectedRoom);
       const data = operations.length ? await send('notes', 'POST', { requestId: crypto.randomUUID(), operations }) : await send('notes');
+      if (data.categories && !state.categoriesDirty) {
+        state.categories = normalizeCategories(data.categories);
+        if (!state.categories.some(category => category.id === state.selectedCategoryId)) state.selectedCategoryId = 'other';
+        writeCategoryCache(workspace, expectedRoom, state);
+      }
       if (sentOrder) data.noteOrder = (await send('note-order', 'POST', sentOrder)).noteOrder;
       data.notes = await transfer.decode(data.notes, expectedRoom);
       await attachmentStorage?.retain(data.notes);
@@ -573,11 +860,16 @@
       const merged = sharing.merge(current() ? sharedNotes : state.notes, data.notes, sent);
       for (const reference of sentVideos) videoUploads.delete(uploadKey(workspace, expectedRoom, reference));
       state.notes = merged.notes;
+      const categoryIds = new Set(state.categories.map(category => category.id));
+      for (const note of state.notes) {
+        if (!note.deleted && !categoryIds.has(note.categoryId || 'other')) sharing.update(note, note.text, false, note.images, 'other');
+      }
       if (compactRemoteBlanks) {
         const blankIds = new Set(data.notes.filter(note => !note.deleted && CopyNotesImages.isBlank(note)).map(note => note.id));
         state.notes = sharing.compactBlank(state.notes, inFlightIds, blankIds);
       }
       persistShared(state.notes, expectedRoom);
+      writeCategoryCache(workspace, expectedRoom, state);
       state.message = merged.copies ? '同時編集した内容を、未同期の別メモとして残しました'
         : merged.deletions ? '他端末で更新されたメモの削除は見送りました' : '';
       cloudStates[workspace] = state;
@@ -610,11 +902,15 @@
       const auth = await request('auth');
       authenticated = auth.authenticated;
       roomId = auth.roomId || null;
-      if (authenticated) sharedNotes = readShared();
+      if (authenticated) {
+        cloudStates.shared.roomId = roomId;
+        loadCloudCategoryCache('shared', cloudStates.shared, true); sharedNotes = readShared();
+      }
       rememberCloud();
       const group = await request('auth', 'GET', undefined, 'group');
-      cloudStates.group = { authenticated: group.authenticated, roomId: group.roomId || null, notes: [], message: '' };
+      cloudStates.group = { ...cloudStates.group, authenticated: group.authenticated, roomId: group.roomId || null, notes: [], message: '' };
       if (group.authenticated) {
+        loadCloudCategoryCache('group', cloudStates.group, true);
         const originalRoom = roomId;
         roomId = group.roomId;
         cloudStates.group.notes = readShared();
@@ -633,6 +929,16 @@
   closeLogin.addEventListener('click', () => loginDialog.close());
   loginDialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   loginNumber.addEventListener('input', () => { loginNumber.value = loginNumber.value.toUpperCase(); loginError.textContent = ''; });
+  closeCategoryDialog.addEventListener('click', () => categoryDialog.close());
+  cancelCategoryDialog.addEventListener('click', () => categoryDialog.close());
+  categoryForm.addEventListener('submit', saveCategoryName);
+  categoryDialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  categoryDialog.addEventListener('close', () => { editingCategoryId = null; categoryNameError.textContent = ''; autoSync.changed(); });
+  closeDeleteCategoryDialog.addEventListener('click', () => deleteCategoryDialog.close());
+  cancelDeleteCategoryButton.addEventListener('click', () => deleteCategoryDialog.close());
+  confirmDeleteCategoryButton.addEventListener('click', confirmDeleteCurrentCategory);
+  deleteCategoryDialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  deleteCategoryDialog.addEventListener('close', () => { deletingCategoryId = null; deleteCategoryHelp.textContent = ''; autoSync.changed(); });
   refreshButton.addEventListener('click', async () => {
     if (activeTab === 'device' || refreshButton.disabled) return;
     const expectedTab = activeTab;
@@ -683,7 +989,10 @@
       saveNotes();
       const targetWorkspace = auth.workspace || (code.startsWith('G') ? 'group' : 'shared');
       if (targetWorkspace !== cloudTab) selectCloud(targetWorkspace);
-      authenticated = true; roomId = auth.roomId; sharedNotes = readShared();
+      authenticated = true; roomId = auth.roomId;
+      cloudStates[targetWorkspace].roomId = auth.roomId;
+      loadCloudCategoryCache(targetWorkspace, cloudStates[targetWorkspace], true);
+      sharedNotes = readShared();
       activeTab = targetWorkspace; cloudMessage = ''; loginNumber.value = '';
       rememberCloud();
       loginDialog.close(); renderNotes(); success = true;
@@ -1071,12 +1380,13 @@
     const button = row.querySelector(".copy-button");
     const number = list.children.length + 1;
     if (activeTab !== 'device') {
-      if (!model) { model = sharing.draft(value); sharedNotes.push(model); }
+      if (!model) { model = sharing.draft(value, [], currentCategoryId()); sharedNotes.push(model); }
       row.dataset.noteId = model.id;
     } else {
-      if (!model) { model = CopyNotesDeviceStorage.draft(value); deviceNotes.push(model); }
+      if (!model) { model = CopyNotesDeviceStorage.draft(value, [], currentCategoryId()); deviceNotes.push(model); }
       row.dataset.noteId = model.id;
     }
+    row.dataset.categoryId = model.categoryId || 'other';
     let copiedTimer;
     row.videoWorkspace = activeTab; row.videoRoom = roomId;
     if (activeTab !== 'device' && model.dirty) for (const reference of model.images || []) {
@@ -1218,6 +1528,16 @@
       detection = readDetection(); refreshDetection();
     }
     if (event.key === CopyNotesDeviceStorage.key || event.key === null) refreshDeviceNotes();
+    if (event.key === categoryCacheKey('device') || event.key === null) {
+      const saved = readCategoryCache('device');
+      deviceCategories = saved.categories; deviceSelectedCategoryId = saved.selectedCategoryId;
+      updateCategoryBar(); filterNotesByCategory();
+    }
+    if (activeTab !== 'device' && roomId && (event.key === categoryCacheKey(cloudTab, roomId) || event.key === null)) {
+      loadCloudCategoryCache(cloudTab, cloudStates[cloudTab]);
+      updateCategoryBar(); filterNotesByCategory();
+      if (cloudStates[cloudTab].categoriesDirty) autoSync.changed();
+    }
     if (event.key === CopyNotesReorder.orderPrefix + orderWorkspace() || event.key === null) {
       waitForIdle().then(() => renderNotes(true));
     }

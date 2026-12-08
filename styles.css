@@ -233,6 +233,32 @@ button { -webkit-tap-highlight-color: transparent; }
 .workspace-tab:active:not(:disabled) { background: transparent; transform: scale(.97); }
 .workspace-tab:disabled { opacity: 1; -webkit-text-fill-color: currentColor; cursor: default; }
 .workspace-tab:focus-visible { outline: 2px solid #829c8e; outline-offset: -3px; }
+.category-bar {
+  position: relative; display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  min-height: 42px; margin: -13px 0 14px; touch-action: pan-x pan-y;
+}
+.category-choices { display: flex; flex: 0 1 auto; max-width: calc(100% - 108px); min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.category-choices:empty { display: none; }
+.category-choices::-webkit-scrollbar { display: none; }
+.category-button, .add-category {
+  flex: 0 0 auto; min-height: 36px; padding: 7px 14px; border: 1px solid var(--glass-border);
+  border-radius: 999px; color: var(--muted); background: var(--tabs-bg); font: inherit; font-size: 13px;
+  white-space: nowrap; cursor: pointer; touch-action: manipulation;
+}
+.category-button[aria-pressed="true"] { color: var(--tab-selected); background: var(--tab-bg); box-shadow: 0 2px 8px #314d5210; }
+.category-button:focus-visible, .add-category:focus-visible, .category-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.add-category { width: 28px; min-height: 36px; padding: 0; border: 0; border-radius: 0; color: var(--muted); background: transparent; box-shadow: none; font-size: 22px; line-height: 1; }
+.add-category:hover:not(:disabled) { color: var(--text); background: transparent; }
+.add-category:disabled { opacity: .48; cursor: default; }
+.category-actions {
+  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; display: flex; gap: 4px;
+  padding: 5px; border: 1px solid var(--glass-border); border-radius: 12px; background: var(--page);
+  box-shadow: 0 8px 26px #1e291d26;
+}
+.category-actions button { min-height: 36px; padding: 7px 12px; border: 0; border-radius: 8px; color: var(--text); background: transparent; font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.category-actions button:hover { background: var(--control-hover); }
+.category-actions .category-delete { color: var(--danger); }
+.note-row[hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .workspace-tabs::before, .workspace-tab { transition: none; }
   .workspace-tab:active:not(:disabled) { transform: none; }
@@ -240,7 +266,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .sync-status { margin: -4px 0 16px; color: var(--subtle); font-size: 12px; line-height: 1.6; }
 .sharing-login { padding: 28px 18px; text-align: center; border: 1px dashed var(--focus); border-radius: 14px; }
 .sharing-login p { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.8; }
-.login-dialog, .settings-dialog {
+.login-dialog, .category-dialog, .settings-dialog {
   position: fixed; z-index: 101; left: 0; right: 0;
   top: max(16px, var(--overlay-inset-top, env(safe-area-inset-top, 0px)));
   bottom: max(16px, env(safe-area-inset-bottom, 0px));
@@ -275,12 +301,16 @@ button { -webkit-tap-highlight-color: transparent; }
 .dialog-close { width: 36px; height: 36px; border: 0; border-radius: 8px; color: var(--muted); background: transparent; font-size: 25px; cursor: pointer; }
 .login-dialog p { font-size: 13px; line-height: 1.8; }
 #loginHelp { margin: 10px 0 24px; color: var(--muted); }
+.category-dialog #categoryHelp, .category-dialog-help { margin: 10px 0 24px; color: var(--muted); font-size: 13px; line-height: 1.8; }
 .login-label { display: block; margin-bottom: 8px; color: var(--muted); font-size: 12px; }
 .login-number { width: 100%; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: 24px Consolas, monospace; letter-spacing: .4em; text-align: center; }
 .login-number:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
 .login-number::placeholder { color: var(--subtle); opacity: 1; }
+.category-name-input { font: 16px system-ui, sans-serif; letter-spacing: normal; text-align: start; }
 .login-error { min-height: 22px; margin: 8px 0 12px; color: var(--danger); }
 .login-submit { width: 100%; background: var(--login-bg); color: var(--login-text); }
+.category-cancel { width: 100%; min-height: 44px; margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); background: var(--surface); font: inherit; cursor: pointer; }
+.category-cancel:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .logout-button {
   width: 100%; margin: 0; color: var(--danger); border-color: var(--glass-border);
   background: var(--logout-bg);
@@ -305,11 +335,11 @@ button { -webkit-tap-highlight-color: transparent; }
 .login-dialog[data-mode="logout"] .login-error:empty { display: none; }
 [hidden] { display: none !important; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .toolbar-button, .account-button, .login-submit, .workspace-tabs { background-color: var(--page); }
+  .toolbar-button, .account-button, .login-submit, .category-cancel, .workspace-tabs { background-color: var(--page); }
   .logout-button { background-color: var(--danger-bg); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .toolbar-button, .account-button, .login-submit, .workspace-tabs { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--page); border-color: var(--border); }
+  .toolbar-button, .account-button, .login-submit, .category-cancel, .workspace-tabs { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--page); border-color: var(--border); }
   .workspace-tabs::before { background: var(--surface); }
   .logout-button { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--danger-bg); border-color: var(--border); }
 }
@@ -323,6 +353,8 @@ button { -webkit-tap-highlight-color: transparent; }
   body::before, .toolbar-button::before, .account-button::before, .login-submit::before, .logout-button::before, .workspace-tabs::before { display: none; }
   .toolbar-button, .account-button, .login-submit, .logout-button, .workspace-tabs, .workspace-tab { background: Canvas; color: CanvasText; border: 1px solid ButtonText; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .workspace-tab[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -3px; }
+  .category-button, .add-category, .category-actions button { color: ButtonText; border-color: ButtonText; background: Canvas; }
+  .category-button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 .note-list { display: flex; flex-direction: column; gap: 12px; }
 .note-row {

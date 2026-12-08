@@ -5,9 +5,12 @@ if (typeof require === 'function') require('./note-images.js');
 globalThis.CopyNotesDeviceStorage = (() => {
   const key = 'copynotes.notes.v5';
   const legacyKey = 'copynotes.notes.v1';
-  const draft = (text = '', images = []) => ({ id: crypto.randomUUID(), text, ...(images.length ? { images: [...images] } : {}) });
-  const clone = notes => notes.map(note => ({ id: note.id, text: note.text, ...(note.images ? { images: [...note.images] } : {}) }));
-  const equal = (a, b) => a && b && CopyNotesImages.equalNote(a, b);
+  const draft = (text = '', images = [], categoryId = 'other') => ({ id: crypto.randomUUID(), text,
+    ...(typeof categoryId === 'string' && categoryId !== 'other' ? { categoryId } : {}), ...(images.length ? { images: [...images] } : {}) });
+  const clone = notes => notes.map(note => ({ id: note.id, text: note.text,
+    ...(typeof note.categoryId === 'string' && note.categoryId && note.categoryId !== 'other' ? { categoryId: note.categoryId } : {}),
+    ...(note.images ? { images: [...note.images] } : {}) }));
+  const equal = (a, b) => a && b && CopyNotesImages.equalNote(a, b) && (a.categoryId || 'other') === (b.categoryId || 'other');
 
   function create(storage, onError = () => {}) {
     function read() {
@@ -41,7 +44,7 @@ globalThis.CopyNotesDeviceStorage = (() => {
         const other = merged.get(note.id);
         if (before && (!other || !equal(other, before) && !equal(other, note))) {
           // Preserve both edits, including edits made while another tab deletes.
-          const copy = draft(note.text, note.images);
+          const copy = draft(note.text, note.images, note.categoryId);
           merged.set(copy.id, copy);
           preserved.push([note.id, copy.id]);
         } else merged.set(note.id, clone([note])[0]);

@@ -57,6 +57,15 @@
       <button id="groupTab" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="notesPanel" tabindex="-1">グループ</button>
     </nav>
     <section id="notesPanel" role="tabpanel" aria-labelledby="deviceTab">
+      <div id="categoryBar" class="category-bar" role="group" aria-label="メモの小タブ">
+        <div id="categoryChoices" class="category-choices"></div>
+        <button id="otherCategory" class="category-button" data-category-id="other" type="button" aria-pressed="true">その他</button>
+        <button id="addCategory" class="add-category" type="button" aria-haspopup="dialog" aria-controls="categoryDialog" aria-label="小タブを追加" title="小タブを追加">+</button>
+        <div id="categoryActions" class="category-actions" role="group" aria-label="小タブの操作" hidden>
+          <button id="renameCategory" type="button">名前を変更</button>
+          <button id="deleteCategory" type="button" class="category-delete">削除</button>
+        </div>
+      </div>
       <p id="syncStatus" class="sync-status" role="status" aria-live="polite" hidden></p>
       <div id="sharingLogin" class="sharing-login" hidden>
         <p id="sharingLoginHelp">発行済みのログイン番号で、メモを共有できます。</p>
@@ -83,6 +92,23 @@
       <button id="loginSubmit" class="login-submit" type="submit">ログイン</button>
       <button id="logoutButton" class="logout-button" type="button" hidden>ログアウト</button>
     </form>
+  </dialog>
+  <dialog id="categoryDialog" class="category-dialog" aria-modal="true" tabindex="-1" aria-labelledby="categoryTitle" aria-describedby="categoryHelp">
+    <form id="categoryForm">
+      <div class="login-heading"><h1 id="categoryTitle">小タブを追加</h1><button id="closeCategoryDialog" class="dialog-close" type="button" aria-label="閉じる">×</button></div>
+      <p id="categoryHelp">小タブの名前を入力してください。</p>
+      <label class="login-label" for="categoryName">小タブ名</label>
+      <input id="categoryName" class="login-number category-name-input" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="categoryHelp categoryNameError" required>
+      <p id="categoryNameError" class="login-error" role="alert"></p>
+      <button id="saveCategory" class="login-submit" type="submit">保存</button>
+      <button id="cancelCategoryDialog" class="category-cancel" type="button">キャンセル</button>
+    </form>
+  </dialog>
+  <dialog id="deleteCategoryDialog" class="category-dialog" aria-modal="true" tabindex="-1" aria-labelledby="deleteCategoryTitle" aria-describedby="deleteCategoryHelp">
+    <div class="login-heading"><h1 id="deleteCategoryTitle">小タブを削除</h1><button id="closeDeleteCategoryDialog" class="dialog-close" type="button" aria-label="閉じる">×</button></div>
+    <p id="deleteCategoryHelp" class="category-dialog-help"></p>
+    <button id="confirmDeleteCategory" class="logout-button" type="button">削除</button>
+    <button id="cancelDeleteCategory" class="category-cancel" type="button">キャンセル</button>
   </dialog>
   <dialog id="settingsDialog" class="settings-dialog" aria-modal="true" tabindex="-1" autofocus aria-labelledby="settingsTitle">
     <div class="settings-heading"><h2 id="settingsTitle">設定</h2><button id="closeSettings" class="dialog-close" type="button" aria-label="設定を閉じる">×</button></div>

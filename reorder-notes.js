@@ -47,7 +47,7 @@ globalThis.CopyNotesReorder = (() => {
     requestFrame = requestAnimationFrame, cancelFrame = cancelAnimationFrame } = {}) {
     let gesture = null;
     let frame = null;
-    const rows = () => Array.from(list.children).filter(row => !row.classList.contains('is-removing'));
+    const rows = () => Array.from(list.children).filter(row => !row.classList.contains('is-removing') && !row.hidden);
 
     function clearMarker() {
       for (const row of rows()) {
@@ -95,8 +95,7 @@ globalThis.CopyNotesReorder = (() => {
       frame = requestFrame(tick);
     }
     function moveRow(row, before) {
-      const previous = Array.from(list.children);
-      if (before === row || row.nextElementSibling === before || !before && row === previous.at(-1)) return;
+      if (before === row || row.nextElementSibling === before || !before && row === rows().at(-1)) return;
       const scrollTop = scroller.scrollTop;
       list.insertBefore(row, before);
       scroller.scrollTop = scrollTop;

@@ -25,7 +25,7 @@ globalThis.CopyNotesImages = (() => {
   const equal = (a = [], b = []) => a.length === b.length && a.every((src, index) => src === b[index]);
   const isBlank = note => !note.text.trim() && !note.images?.length;
   const validNote = note => typeof note.text === 'string' && valid(note.images) && !(note.text.length && note.images?.length);
-  const equalNote = (a, b) => a.text === b.text && equal(a.images, b.images);
+  const equalNote = (a, b) => a.text === b.text && equal(a.images, b.images) && (a.categoryId || 'other') === (b.categoryId || 'other');
   function split(note) {
     if (validNote(note)) return [note];
     const parts = [];
