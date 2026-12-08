@@ -668,17 +668,50 @@
     clearTimeout(categoryPressTimer); categoryPressOrigin = null;
   });
   let categoryScrollPointer = null;
+  let categoryDragFrame = 0, categoryMomentumFrame = 0;
+  const clampCategoryScroll = value => Math.max(0, Math.min(categoryChoices.scrollWidth - categoryChoices.clientWidth, value));
+  function paintCategoryDrag() {
+    categoryDragFrame = 0;
+    if (!categoryScrollPointer?.moved) return;
+    categoryChoices.scrollLeft = clampCategoryScroll(categoryScrollPointer.scrollLeft - (categoryScrollPointer.pendingX - categoryScrollPointer.x));
+  }
+  function stopCategoryMomentum() {
+    if (categoryMomentumFrame) cancelAnimationFrame(categoryMomentumFrame);
+    categoryMomentumFrame = 0;
+  }
+  function startCategoryMomentum(velocity) {
+    let speed = velocity * 1000;
+    if (Math.abs(speed) < 90) return;
+    let previousTime = performance.now();
+    const step = time => {
+      categoryMomentumFrame = 0;
+      const dt = Math.min((time - previousTime) / 1000 || 1 / 60, .032);
+      previousTime = time;
+      const current = categoryChoices.scrollLeft;
+      const limit = categoryChoices.scrollWidth - categoryChoices.clientWidth;
+      const next = Math.max(0, Math.min(limit, current + speed * dt));
+      categoryChoices.scrollLeft = next;
+      speed *= Math.exp(-5.2 * dt);
+      if (next === current || Math.abs(speed) < 18) return;
+      categoryMomentumFrame = requestAnimationFrame(step);
+    };
+    categoryMomentumFrame = requestAnimationFrame(step);
+  }
   categoryChoices.addEventListener('pointerdown', event => {
     if (!event.isPrimary || !['mouse', 'pen', 'touch'].includes(event.pointerType)
       || event.pointerType !== 'touch' && event.button !== 0
       || categoryChoices.scrollWidth <= categoryChoices.clientWidth) return;
+    stopCategoryMomentum();
     categoryScrollPointer = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
-      scrollLeft: categoryChoices.scrollLeft, moved: false };
+      lastX: event.clientX, lastTime: event.timeStamp, pendingX: event.clientX,
+      scrollLeft: categoryChoices.scrollLeft, velocity: 0, pointerType: event.pointerType, moved: false };
   });
   categoryChoices.addEventListener('pointermove', event => {
     if (!categoryScrollPointer || categoryScrollPointer.pointerId !== event.pointerId) return;
-    const distance = event.clientX - categoryScrollPointer.x;
-    const verticalDistance = event.clientY - categoryScrollPointer.y;
+    const samples = event.getCoalescedEvents?.() || [event];
+    const latest = samples[samples.length - 1] || event;
+    const distance = latest.clientX - categoryScrollPointer.x;
+    const verticalDistance = latest.clientY - categoryScrollPointer.y;
     if (!categoryScrollPointer.moved && Math.hypot(distance, verticalDistance) < 6) return;
     if (!categoryScrollPointer.moved && Math.abs(verticalDistance) > Math.abs(distance) * 1.2) {
       categoryScrollPointer = null;
@@ -687,22 +720,37 @@
     if (!categoryScrollPointer.moved) {
       categoryScrollPointer.moved = true;
       categoryChoices.classList.add('is-pointer-dragging');
-      categoryChoices.setPointerCapture?.(event.pointerId);
+      try { categoryChoices.setPointerCapture?.(event.pointerId); } catch {}
       clearTimeout(categoryPressTimer);
     }
+    for (const sample of samples) {
+      const elapsed = sample.timeStamp - categoryScrollPointer.lastTime;
+      if (elapsed > 0) {
+        const instantVelocity = -(sample.clientX - categoryScrollPointer.lastX) / elapsed;
+        categoryScrollPointer.velocity = Math.max(-2.4, Math.min(2.4, categoryScrollPointer.velocity * .6 + instantVelocity * .4));
+      }
+      categoryScrollPointer.lastX = sample.clientX;
+      categoryScrollPointer.lastTime = sample.timeStamp;
+    }
+    categoryScrollPointer.pendingX = latest.clientX;
     event.preventDefault();
-    categoryChoices.scrollLeft = categoryScrollPointer.scrollLeft - distance;
+    if (!categoryDragFrame) categoryDragFrame = requestAnimationFrame(paintCategoryDrag);
   });
-  const finishCategoryScroll = event => {
+  const finishCategoryScroll = (event, allowMomentum = false) => {
     if (!categoryScrollPointer || categoryScrollPointer.pointerId !== event.pointerId) return;
-    if (categoryScrollPointer.moved) {
+    const completed = categoryScrollPointer;
+    if (completed.moved) {
+      if (categoryDragFrame) cancelAnimationFrame(categoryDragFrame);
+      paintCategoryDrag();
       suppressCategoryClick = true;
       setTimeout(() => { suppressCategoryClick = false; }, 1000);
     }
     categoryScrollPointer = null;
     categoryChoices.classList.remove('is-pointer-dragging');
+    if (allowMomentum && completed.moved && completed.pointerType === 'touch') startCategoryMomentum(completed.velocity);
   };
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) categoryChoices.addEventListener(type, finishCategoryScroll);
+  categoryChoices.addEventListener('pointerup', event => finishCategoryScroll(event, true));
+  for (const type of ['pointercancel', 'lostpointercapture']) categoryChoices.addEventListener(type, event => finishCategoryScroll(event));
   categoryChoices.addEventListener('click', event => {
     if (!suppressCategoryClick) return;
     event.preventDefault(); event.stopImmediatePropagation(); suppressCategoryClick = false;
@@ -710,6 +758,7 @@
   categoryChoices.addEventListener('wheel', event => {
     if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)
       || categoryChoices.scrollWidth <= categoryChoices.clientWidth) return;
+    stopCategoryMomentum();
     const unit = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? categoryChoices.clientWidth : 1;
     const current = categoryChoices.scrollLeft;
     const limit = categoryChoices.scrollWidth - categoryChoices.clientWidth;

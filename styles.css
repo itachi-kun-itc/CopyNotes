@@ -263,7 +263,7 @@ button { -webkit-tap-highlight-color: transparent; }
   gap: 6px; overflow-x: scroll; overflow-y: hidden;
   overscroll-behavior-x: contain; scroll-behavior: auto; touch-action: pan-y pinch-zoom; cursor: grab;
   user-select: none; -webkit-user-select: none;
-  scrollbar-width: thin; scrollbar-color: var(--focus) transparent; -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin; scrollbar-color: var(--focus) transparent;
 }
 .category-choices.is-pointer-dragging { cursor: grabbing; scroll-behavior: auto; }
 .category-choices > .category-button { cursor: grab; }
