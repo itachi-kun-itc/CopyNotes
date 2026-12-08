@@ -32,6 +32,15 @@
   <script src="app.js" defer></script>
 </head>
 <body>
+  <svg class="workspace-tab-filter-defs" aria-hidden="true" focusable="false" width="0" height="0">
+    <defs>
+      <filter id="workspace-tab-refraction" x="-16%" y="-28%" width="132%" height="156%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.009 0.018" numOctaves="1" seed="6" result="lensMap" />
+        <feGaussianBlur in="lensMap" stdDeviation="1.4" result="softLensMap" />
+        <feDisplacementMap in="SourceGraphic" in2="softLensMap" scale="13" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
   <div class="system-bar-background" aria-hidden="true"></div>
   <main class="notes" aria-label="コピーメモ">
     <header class="toolbar">
@@ -58,7 +67,7 @@
     </nav>
     <section id="notesPanel" role="tabpanel" aria-labelledby="deviceTab">
       <div id="categoryBar" class="category-bar" role="group" aria-label="メモの小タブ">
-        <div id="categoryChoices" class="category-choices"></div>
+        <div id="categoryChoices" class="category-choices" role="group" aria-label="作成した小タブ" tabindex="0"></div>
         <button id="otherCategory" class="category-button" data-category-id="other" type="button" aria-pressed="true">その他</button>
         <button id="addCategory" class="add-category" type="button" aria-haspopup="dialog" aria-controls="categoryDialog" aria-label="小タブを追加" title="小タブを追加">+</button>
         <div id="categoryActions" class="category-actions" role="group" aria-label="小タブの操作" hidden>
@@ -154,13 +163,13 @@
           <pre class="note-highlight" aria-hidden="true"></pre>
           <textarea class="note-input" rows="1" placeholder="テキストを入力…" spellcheck="false"></textarea>
         </div>
-        <div class="note-images" aria-label="添付画像・動画" hidden></div>
+        <div class="note-images" aria-label="添付画像" hidden></div>
         <div class="image-tools">
-          <button class="attach-image" type="button" title="画像・動画を追加" aria-label="画像・動画を追加（画像3枚・各20MiB、動画1本・30秒・300MBまで）">
+          <button class="attach-image" type="button" title="画像を追加" aria-label="画像を追加（小タブごとに5件まで）">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg>
           </button>
           <span class="image-count" aria-label="画像の枚数" hidden>0/1</span>
-          <input class="image-input" type="file" accept="image/*,video/*" aria-label="画像・動画を選択" hidden>
+          <input class="image-input" type="file" accept="image/*" aria-label="画像を選択" hidden>
         </div>
       </div>
       <div class="note-actions">

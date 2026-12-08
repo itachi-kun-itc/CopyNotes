@@ -211,24 +211,37 @@ button { -webkit-tap-highlight-color: transparent; }
   position: relative; isolation: isolate; display: flex; flex-shrink: 0; gap: 4px;
   margin-bottom: 22px; padding: 5px; border: 1px solid var(--glass-border); border-radius: 999px;
   background: var(--tabs-bg);
-  box-shadow: 0 7px 24px #314d520c, inset 0 1px 0 var(--glass-inset);
-  -webkit-backdrop-filter: blur(24px) saturate(1.65);
-  backdrop-filter: blur(24px) saturate(1.65);
+  box-shadow: 0 8px 28px #243b3615, inset 0 1px 0 var(--glass-inset), inset 0 -1px 0 #ffffff20;
+  -webkit-backdrop-filter: blur(26px) saturate(1.75);
+  backdrop-filter: blur(26px) saturate(1.75);
   touch-action: none;
 }
+.workspace-tab-filter-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 .workspace-tabs::before {
   content: ""; position: absolute; z-index: 0; left: 5px; top: 5px;
   width: var(--tab-width, calc((100% - 18px) / 3)); height: calc(100% - 10px);
   border: 1px solid var(--glass-border); border-radius: 999px;
   background: var(--tab-bg);
-  box-shadow: 0 3px 9px #314d5212, inset 0 1px 1px var(--glass-inset);
+  background:
+    radial-gradient(ellipse 92px 44px at var(--tab-light, 50%) 0%, var(--glass-inset), transparent 76%),
+    linear-gradient(145deg,
+      color-mix(in srgb, var(--surface) 74%, transparent),
+      color-mix(in srgb, var(--surface) 42%, transparent) 56%,
+      color-mix(in srgb, var(--focus) 12%, transparent));
+  -webkit-backdrop-filter: blur(16px) saturate(1.9) brightness(1.06);
+  backdrop-filter: blur(16px) saturate(1.9) brightness(1.06);
+  -webkit-backdrop-filter: url(#workspace-tab-refraction) blur(3px) saturate(1.9) brightness(1.06);
+  backdrop-filter: url(#workspace-tab-refraction) blur(3px) saturate(1.9) brightness(1.06);
+  box-shadow: 0 4px 14px #263d3618, inset 0 1px 0 var(--glass-inset), inset 0 -1px 0 #ffffff32;
   transform: translate3d(var(--tab-x, 0px), var(--tab-y, 0px), 0) scale(var(--tab-scale-x, 1), var(--tab-scale-y, 1));
-  transition: box-shadow 180ms; pointer-events: none;
+  will-change: transform;
+  transition: box-shadow 180ms, filter 180ms; pointer-events: none;
 }
 .workspace-tabs[data-active="shared"] { --tab-x: calc(100% + 4px); }
 .workspace-tabs[data-active="group"] { --tab-x: calc(200% + 8px); }
 .workspace-tabs.is-tab-pressed::before {
-  box-shadow: 0 5px 16px #314d5222, inset 0 1px 2px var(--glass-inset);
+  filter: brightness(1.06);
+  box-shadow: 0 6px 18px #263d3624, inset 0 1px 2px var(--glass-inset), inset 0 -1px 0 #ffffff32;
 }
 .workspace-tabs.is-tab-dragging, .workspace-tabs.is-tab-dragging .workspace-tab { cursor: grabbing; }
 .workspace-tab {
@@ -237,23 +250,26 @@ button { -webkit-tap-highlight-color: transparent; }
   font-size: 14px; font-weight: 500; cursor: pointer; touch-action: none;
   transition: color 180ms, transform 180ms;
 }
-.workspace-tab[aria-selected="true"] { color: var(--tab-selected); }
+.workspace-tab[aria-selected="true"] { color: var(--tab-selected); font-weight: 650; }
 .workspace-tab:active:not(:disabled) { background: transparent; transform: scale(.97); }
 .workspace-tab:disabled { opacity: 1; -webkit-text-fill-color: currentColor; cursor: default; }
 .workspace-tab:focus-visible { outline: 2px solid #829c8e; outline-offset: -3px; }
 .category-bar {
-  position: relative; display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  position: relative; display: flex; align-items: center; gap: 8px; flex-shrink: 0; width: 100%; min-width: 0;
   min-height: 42px; margin: -13px 0 14px; touch-action: pan-x pan-y;
 }
 .category-choices {
-  display: flex; flex: 0 1 auto; max-width: calc(100% - 120px); min-width: 0; gap: 6px; overflow-x: auto;
-  overscroll-behavior-inline: contain; scroll-behavior: smooth; touch-action: pan-x;
+  display: flex; flex: 0 1 max-content; width: max-content; max-width: calc(100% - 120px); min-width: 0;
+  gap: 6px; overflow-x: scroll; overflow-y: hidden;
+  overscroll-behavior-x: contain; scroll-behavior: smooth; touch-action: pan-x; cursor: grab;
   scrollbar-width: thin; scrollbar-color: var(--focus) transparent; -webkit-overflow-scrolling: touch;
 }
+.category-choices.is-pointer-dragging { cursor: grabbing; user-select: none; }
 .category-choices:empty { display: none; }
 .category-choices::-webkit-scrollbar { height: 4px; }
 .category-choices::-webkit-scrollbar-track { background: transparent; }
 .category-choices::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--focus); }
+.category-choices:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .category-button, .add-category {
   flex: 0 0 auto; min-height: 36px; padding: 7px 14px; border: 1px solid var(--glass-border);
   border-radius: 999px; color: var(--muted); background: var(--tabs-bg); font: inherit; font-size: 13px;
@@ -357,7 +373,7 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .toolbar-button, .account-button, .login-submit, .category-cancel, .workspace-tabs { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--page); border-color: var(--border); }
-  .workspace-tabs::before { background: var(--surface); }
+  .workspace-tabs::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); }
   .logout-button { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--danger-bg); border-color: var(--border); }
 }
 @media (prefers-contrast: more) {

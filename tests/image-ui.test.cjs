@@ -306,8 +306,8 @@ test('device and shared tabs each accept five images in Other and reject a sixth
     await Promise.all(rows.map(row => row.attachmentQueue));
     assert.equal(app.list.children.filter(row => row.noteImages.length).length, 5);
     assert.equal(rows[5].noteImages.length, 0);
-    assert.equal(rows[5].querySelector('.attach-image').disabled, false, 'the same button can still attach a video');
-    assert.equal(rows[5].querySelector('.image-input').accept, 'video/*');
+    assert.equal(rows[5].querySelector('.attach-image').disabled, true, 'the image limit disables attachment for this small tab');
+    assert.equal(rows[5].querySelector('.image-input').accept, 'image/*');
     paste(rows[5], [photo]);
     assert.match(app.context.document.querySelector('#status').textContent, /5件/);
     // Deleting one image memo releases a slot for the empty memo.
@@ -355,124 +355,54 @@ test('a full-size attachment is durable before it appears and reloads with the s
   assert.equal(reloaded.row().noteImages[0], src);
 });
 
-test('the attachment button accepts one video per workspace alongside five images per small tab', async () => {
-  const { IDBFactory } = require('fake-indexeddb');
-  const indexedDB = new IDBFactory(), app = boot({ indexedDB, authenticated: true });
-  await settled(app);
-  const reference = app.context.CopyNotesVideos.prefix + crypto.randomUUID();
-  const blob = new Blob(['original video'], { type: 'video/mp4' });
-  await app.context.CopyNotesVideos.put(reference, blob, { mime: blob.type, bytes: blob.size, duration: 30 });
-  app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: async () => reference };
+test('device and shared image pickers reject all video files', async () => {
+  const app = boot({ authenticated: true }); await settled(app);
+  const video = new Blob(['video is not allowed'], { type: 'video/mp4' });
   for (const tab of [0, 1]) {
-    app.tab(tab);
-    while (app.list.children.length < 8) app.add();
-    const rows = [...app.list.children];
-    for (const row of rows.slice(0, 2)) {
-      const picker = row.querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' });
-    }
-    await Promise.all(rows.slice(0, 2).map(row => row.attachmentQueue));
-    assert.equal(rows[0].noteImages[0], reference);
-    assert.equal(rows[1].noteImages.length, 0);
-    const secondVideo = rows[1].querySelector('.image-input'); secondVideo.files = [blob]; secondVideo.dispatchEvent({ type: 'change' });
-    assert.match(app.context.document.querySelector('#status').textContent, /1本/);
-    assert.equal(rows[0].querySelector('video').controls, true);
-    assert.equal(rows[0].querySelector('.copy-button').disabled, true);
-    assert.equal(rows[0].querySelector('.download-button').hidden, false);
-    for (const row of rows.slice(1, 7)) paste(row, [photo]);
-    await Promise.all(rows.slice(1, 7).map(row => row.attachmentQueue));
-    assert.equal(rows.filter(row => row.noteImages[0] === photo.src).length, 5);
-    assert.equal(rows[7].noteImages.length, 0);
-    assert.equal(rows[7].querySelector('.attach-image').disabled, true);
-    rows[0].remove(); rows[7].querySelector('textarea').dispatchEvent({ type: 'input' });
-    assert.equal(rows[7].querySelector('.attach-image').disabled, false);
-    assert.equal(rows[7].querySelector('.image-input').accept, 'video/*');
-    const picker = rows[7].querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' });
-    await rows[7].attachmentQueue;
-    assert.equal(rows[7].noteImages[0], reference);
+    app.tab(tab); if (!app.row()) app.add();
+    const row = app.row(), picker = row.querySelector('.image-input');
+    assert.equal(picker.accept, 'image/*');
+    picker.files = [video]; picker.dispatchEvent({ type: 'change' });
+    assert.equal(row.noteImages.length, 0);
+    assert.match(app.context.document.querySelector('#status').textContent, /動画は添付できません/);
+    paste(row, [video]);
+    assert.equal(row.noteImages.length, 0);
   }
 });
 
-test('video attachment remains available, but clipboard paste of video is rejected', async () => {
-  const { IDBFactory } = require('fake-indexeddb');
-  const indexedDB = new IDBFactory(), app = boot({ indexedDB, authenticated: true }); await settled(app);
-  const reference = app.context.CopyNotesVideos.prefix + crypto.randomUUID(), blob = new Blob(['original'], { type: 'video/mp4' });
-  await app.context.CopyNotesVideos.put(reference, blob, { mime: blob.type, bytes: blob.size, duration: 30 });
-  app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: async () => reference };
-  if (!app.row()) app.add();
-  const videoRow = app.row(), picker = videoRow.querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' });
-  await videoRow.attachmentQueue;
-  assert.equal(videoRow.noteImages[0], reference);
-  assert.equal(videoRow.querySelector('.copy-button').disabled, true);
-  assert.equal(videoRow.querySelector('.download-button').hidden, false);
-
-  app.add(); const empty = app.list.children.at(-1);
-  empty.dispatchEvent({ type: 'paste', clipboardData: { getData: () => 'CopyNotes動画:' + reference } });
-  assert.equal(empty.noteImages.length, 0);
-  assert.equal(empty.querySelector('textarea').value, '');
-  assert.match(app.context.document.querySelector('#status').textContent, /動画は貼り付けできません/);
-  paste(empty, [blob]);
-  assert.equal(empty.noteImages.length, 0);
-  assert.match(app.context.document.querySelector('#status').textContent, /動画は貼り付けできません/);
+test('video clipboard references and file drops are rejected', async () => {
+  const app = boot(); await settled(app);
+  const row = app.row(), reference = 'copynotes-video:' + crypto.randomUUID();
+  row.dispatchEvent({ type: 'paste', clipboardData: { getData: () => 'CopyNotes動画:' + reference } });
+  assert.equal(row.noteImages.length, 0);
+  assert.equal(row.querySelector('textarea').value, '');
+  assert.match(app.context.document.querySelector('#status').textContent, /動画は添付できません/);
+  const video = new Blob(['video is not allowed'], { type: 'video/mp4' });
+  row.dispatchEvent({ type: 'drop', dataTransfer: { files: [video], types: ['Files'] } });
+  assert.equal(row.noteImages.length, 0);
 });
 
-test('video selection immediately shows a temporary preview and spinner, reserves the slot, then releases its preview URL', async () => {
-  const { IDBFactory } = require('fake-indexeddb');
-  const app = boot({ indexedDB: new IDBFactory() }); await settled(app);
-  const row = app.row(), blob = new Blob(['original preview'], { type: 'video/mp4' });
-  const reference = app.context.CopyNotesVideos.prefix + crypto.randomUUID();
-  await app.context.CopyNotesVideos.put(reference, blob, { mime: blob.type, bytes: blob.size, duration: 30 });
-  let finish;
-  app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: () => new Promise(resolve => { finish = resolve; }) };
-  const revoked = [];
-  app.context.URL = class extends URL {
-    static createObjectURL() { return 'blob:preview-' + crypto.randomUUID(); }
-    static revokeObjectURL(url) { revoked.push(url); }
-  };
-  const picker = row.querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' });
-  assert.equal(row.classList.contains('has-attachment'), true);
-  assert.equal(row.querySelector('video').controls, false);
-  const previewUrl = row.querySelector('video').src;
-  assert.ok(previewUrl.startsWith('blob:preview-'));
-  assert.equal(row.querySelector('.video-upload-status').hidden, false);
-  assert.equal(row.querySelector('.video-spinner').hidden, false);
-  assert.equal(row.querySelector('.video-retry').hidden, true);
-  assert.equal(row.attributes['aria-busy'], 'true');
-  assert.equal(row.querySelector('.copy-button').disabled, true);
-  assert.equal(row.noteImages.length, 0, 'the provisional file never becomes a stored note reference');
-  app.add(); const other = app.list.children.at(-1);
-  paste(other, [blob]); assert.equal(other.noteImages.length, 0);
-  assert.match(app.context.document.querySelector('#status').textContent, /動画は貼り付けできません/);
-  await until(() => Boolean(finish)); finish(reference); await row.attachmentQueue;
-  assert.equal(row.noteImages[0], reference);
-  assert.equal(row.querySelector('video').controls, true);
-  assert.equal(row.querySelector('.video-upload-status').hidden, true);
-  assert.equal(row.attributes['aria-busy'], 'false');
-  assert.ok(revoked.includes(previewUrl));
-});
-
-test('failed video preparation keeps the temporary attachment and retries the same file without reopening the picker', async () => {
-  const { IDBFactory } = require('fake-indexeddb');
-  const app = boot({ indexedDB: new IDBFactory() }); await settled(app);
-  const blob = new Blob(['original retry'], { type: 'video/mp4' }), row = app.row();
-  const reference = app.context.CopyNotesVideos.prefix + crypto.randomUUID();
-  await app.context.CopyNotesVideos.put(reference, blob, { mime: blob.type, bytes: blob.size, duration: 30 });
+test('video file selection never starts preparation or shows a preview', async () => {
+  const app = boot(); await settled(app);
   let attempts = 0;
-  app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: async file => {
-    assert.equal(file, blob); if (++attempts === 1) throw new Error('端末への保存に失敗'); return reference;
-  } };
-  const picker = row.querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' }); await row.attachmentQueue;
-  assert.equal(row.querySelector('.video-upload-status').hidden, false);
-  assert.equal(row.querySelector('.video-spinner').hidden, true);
-  assert.equal(row.querySelector('.video-retry').hidden, false);
-  assert.equal(row.querySelector('.video-retry').disabled, false);
-  assert.match(row.querySelector('.video-retry').title, /保存に失敗/);
-  assert.equal(row.attributes['aria-busy'], 'false');
-  assert.equal(row.querySelector('textarea').readOnly, true);
-  row.querySelector('.video-retry').click();
-  assert.equal(row.querySelector('.video-spinner').hidden, false);
-  await row.attachmentQueue;
-  assert.equal(attempts, 2); assert.equal(row.noteImages[0], reference);
-  assert.equal(row.querySelector('.video-upload-status').hidden, true);
+  app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: async () => { attempts++; throw new Error('should not run'); } };
+  const row = app.row(), picker = row.querySelector('.image-input');
+  picker.files = [new Blob(['video is not allowed'], { type: 'video/mp4' })]; picker.dispatchEvent({ type: 'change' });
+  assert.equal(attempts, 0);
+  assert.equal(row.noteImages.length, 0);
+  assert.equal(row.querySelector('video'), null);
+  assert.equal(row.pendingAttachments || 0, 0);
+});
+
+test('blocked video selection cannot leave a retry state', async () => {
+  const app = boot(); await settled(app);
+  let attempts = 0;
+  app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: async () => { attempts++; return 'unexpected'; } };
+  const row = app.row(), picker = row.querySelector('.image-input');
+  picker.files = [new Blob(['video is not allowed'], { type: 'video/mp4' })]; picker.dispatchEvent({ type: 'change' });
+  assert.equal(attempts, 0);
+  assert.equal(row.querySelector('.video-upload-status'), null);
+  assert.equal(row.provisionalVideo, undefined);
 });
 
 test('settings replace notices, persist themes locally and never send a shared update', async () => {
@@ -814,41 +744,20 @@ async function login(app, code = '00123') {
   await until(() => document.querySelector('#accountButton').textContent === 'ログイン中' && !document.querySelector('#accountButton').disabled);
 }
 
-test('shared and group video uploads show a spinner through note acknowledgement, retain failure across tabs and retry successfully', async t => {
+test('shared and group tabs reject video selections without uploading them', async t => {
   const { IDBFactory } = require('fake-indexeddb');
   for (const [code, tab, failingPath] of [['00123', 1, '/images'], ['G0123', 2, '/notes']]) {
     const fixture = await authFixture(t);
-    let block = false, started = false, fail;
-    const gate = new Promise((resolve, reject) => { fail = reject; }); gate.catch(() => {});
-    const app = fixture.create({ indexedDB: new IDBFactory(), beforeRequest: async (url, options) => {
-      if (block && options.method === 'POST' && String(url).endsWith(failingPath)) { started = true; await gate; }
-    } });
+    const app = fixture.create({ indexedDB: new IDBFactory() });
     await login(app, code); app.tab(tab); if (!app.row()) app.add();
     const row = app.row(), blob = new Blob(['original shared video'], { type: 'video/mp4' });
-    const reference = app.context.CopyNotesVideos.prefix + crypto.randomUUID();
-    await app.context.CopyNotesVideos.put(reference, blob, { mime: blob.type, bytes: blob.size, duration: 30 });
-    app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: async () => reference };
-    const picker = row.querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' }); await row.attachmentQueue;
-    assert.equal(row.querySelector('.video-spinner').hidden, false, 'spinner continues while waiting to synchronize');
-    block = true; const syncing = app.runAutoSync(); await until(() => started);
-    assert.equal(row.querySelector('.video-upload-status').hidden, false);
-    assert.equal(row.querySelector('.video-spinner').hidden, false);
-    assert.equal(row.attributes['aria-busy'], 'true');
-    app.tab(0);
-    fail(new TypeError('offline')); assert.equal(await syncing, false);
-    app.tab(tab); const failed = app.row();
-    assert.equal(failed.noteImages[0], reference);
-    assert.equal(failed.querySelector('.video-spinner').hidden, true);
-    assert.equal(failed.querySelector('.video-retry').hidden, false);
-    assert.equal(failed.querySelector('.video-retry').disabled, false);
-    block = false; failed.querySelector('.video-retry').click();
-    assert.equal(failed.querySelector('.video-spinner').hidden, false);
-    assert.equal(failed.querySelector('.video-retry').hidden, true);
-    assert.equal(await failed.videoRetry, true);
-    assert.equal(app.row().noteImages[0], reference);
-    assert.equal(app.row().querySelector('.video-upload-status').hidden, true);
-    assert.equal(app.row().attributes['aria-busy'], 'false');
-    assert.equal(fixture.db.prepare("SELECT COUNT(*) AS count FROM shared_notes WHERE images LIKE '%copynotes-video:%'").first().count, 1);
+    const picker = row.querySelector('.image-input');
+    assert.equal(picker.accept, 'image/*');
+    picker.files = [blob]; picker.dispatchEvent({ type: 'change' });
+    assert.equal(row.noteImages.length, 0);
+    assert.equal(row.querySelector('video'), null);
+    assert.match(app.context.document.querySelector('#status').textContent, /動画は添付できません/);
+    assert.equal(app.requests.some(request => String(request.url).includes('/images')), false);
   }
 });
 
