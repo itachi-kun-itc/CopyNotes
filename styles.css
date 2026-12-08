@@ -261,12 +261,15 @@ button { -webkit-tap-highlight-color: transparent; }
 .category-choices {
   display: flex; flex: 0 1 max-content; width: max-content; max-width: calc(100% - 120px); min-width: 0;
   gap: 6px; overflow-x: scroll; overflow-y: hidden;
-  overscroll-behavior-x: contain; scroll-behavior: smooth; touch-action: pan-x; cursor: grab;
+  overscroll-behavior-x: contain; scroll-behavior: auto; touch-action: pan-x; cursor: grab;
+  user-select: none; -webkit-user-select: none;
   scrollbar-width: thin; scrollbar-color: var(--focus) transparent; -webkit-overflow-scrolling: touch;
 }
-.category-choices.is-pointer-dragging { cursor: grabbing; user-select: none; }
+.category-choices.is-pointer-dragging { cursor: grabbing; scroll-behavior: auto; }
+.category-choices > .category-button { cursor: grab; }
+.category-choices.is-pointer-dragging > .category-button { cursor: grabbing; }
 .category-choices:empty { display: none; }
-.category-choices::-webkit-scrollbar { height: 4px; }
+.category-choices::-webkit-scrollbar { height: 6px; }
 .category-choices::-webkit-scrollbar-track { background: transparent; }
 .category-choices::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--focus); }
 .category-choices:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

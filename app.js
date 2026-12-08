@@ -669,7 +669,8 @@
   });
   let categoryScrollPointer = null;
   categoryChoices.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    if (!['mouse', 'pen'].includes(event.pointerType) || event.button !== 0
+      || categoryChoices.scrollWidth <= categoryChoices.clientWidth) return;
     categoryScrollPointer = { pointerId: event.pointerId, x: event.clientX, scrollLeft: categoryChoices.scrollLeft, moved: false };
   });
   categoryChoices.addEventListener('pointermove', event => {
@@ -694,15 +695,20 @@
     categoryScrollPointer = null;
     categoryChoices.classList.remove('is-pointer-dragging');
   };
-  categoryChoices.addEventListener('pointerup', finishCategoryScroll);
-  categoryChoices.addEventListener('pointercancel', finishCategoryScroll);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) categoryChoices.addEventListener(type, finishCategoryScroll);
   categoryChoices.addEventListener('click', event => {
     if (!suppressCategoryClick) return;
     event.preventDefault(); event.stopImmediatePropagation(); suppressCategoryClick = false;
   });
   categoryChoices.addEventListener('wheel', event => {
-    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || categoryChoices.scrollWidth <= categoryChoices.clientWidth) return;
-    event.preventDefault(); categoryChoices.scrollLeft += event.deltaY;
+    if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)
+      || categoryChoices.scrollWidth <= categoryChoices.clientWidth) return;
+    const unit = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? categoryChoices.clientWidth : 1;
+    const current = categoryChoices.scrollLeft;
+    const limit = categoryChoices.scrollWidth - categoryChoices.clientWidth;
+    const next = Math.max(0, Math.min(limit, current + event.deltaY * unit * 1.6));
+    if (next === current) return;
+    event.preventDefault(); categoryChoices.scrollLeft = next;
   }, { passive: false });
   categoryBar.addEventListener('click', event => {
     const action = event.target.closest('#renameCategory, #deleteCategory');
