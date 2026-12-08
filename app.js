@@ -669,14 +669,21 @@
   });
   let categoryScrollPointer = null;
   categoryChoices.addEventListener('pointerdown', event => {
-    if (!['mouse', 'pen'].includes(event.pointerType) || event.button !== 0
+    if (!event.isPrimary || !['mouse', 'pen', 'touch'].includes(event.pointerType)
+      || event.pointerType !== 'touch' && event.button !== 0
       || categoryChoices.scrollWidth <= categoryChoices.clientWidth) return;
-    categoryScrollPointer = { pointerId: event.pointerId, x: event.clientX, scrollLeft: categoryChoices.scrollLeft, moved: false };
+    categoryScrollPointer = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+      scrollLeft: categoryChoices.scrollLeft, moved: false };
   });
   categoryChoices.addEventListener('pointermove', event => {
     if (!categoryScrollPointer || categoryScrollPointer.pointerId !== event.pointerId) return;
     const distance = event.clientX - categoryScrollPointer.x;
-    if (!categoryScrollPointer.moved && Math.abs(distance) < 6) return;
+    const verticalDistance = event.clientY - categoryScrollPointer.y;
+    if (!categoryScrollPointer.moved && Math.hypot(distance, verticalDistance) < 6) return;
+    if (!categoryScrollPointer.moved && Math.abs(verticalDistance) > Math.abs(distance) * 1.2) {
+      categoryScrollPointer = null;
+      return;
+    }
     if (!categoryScrollPointer.moved) {
       categoryScrollPointer.moved = true;
       categoryChoices.classList.add('is-pointer-dragging');
