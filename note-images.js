@@ -2,7 +2,7 @@
 
 globalThis.CopyNotesImages = (() => {
   const maxImages = 1;
-  const maxImageNotes = 3;
+  const maxImageNotesPerCategory = 5;
   // Large originals are stored separately and synchronized in small chunks.
   const maxBytes = 20 * 1024 * 1024;
   const inlineBytes = 1024 * 1024;
@@ -122,5 +122,5 @@ globalThis.CopyNotesImages = (() => {
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return Object.freeze({ maxImages, maxImageNotes, maxBytes, inlineBytes, chunkLength, referencePrefix, referenceId, byteLength, valid, equal, isBlank, validNote, equalNote, split, filesFrom, prepare, toPng, canCopy, copy, download });
+  return Object.freeze({ maxImages, maxImageNotesPerCategory, maxBytes, inlineBytes, chunkLength, referencePrefix, referenceId, byteLength, valid, equal, isBlank, validNote, equalNote, split, filesFrom, prepare, toPng, canCopy, copy, download });
 })();

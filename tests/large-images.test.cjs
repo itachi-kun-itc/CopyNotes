@@ -97,26 +97,36 @@ test('partial, foreign-room, unauthenticated and stale-room images cannot be rea
   await assert.rejects(a.request('images', 'POST', { id: crypto.randomUUID(), mime: 'image/png', bytes: images.maxBytes + 1 }), error => error.status === 400);
 });
 
-test('shared image memos are limited atomically to three per room, with retries, edits and replacement after deletion', async t => {
+test('shared image memos are limited atomically to five per small tab, independently across tabs', async t => {
   const db = setup(t), a = client(db), b = client(db), other = client(db);
   await a.request('auth', 'POST', { code: '00123' }); await b.request('auth', 'POST', { code: '00123' }); await other.request('auth', 'POST', { code: '99999' });
-  const operations = sharing.operations(Array.from({ length: 4 }, () => sharing.draft('', [png])));
-  await send(a, operations.slice(0, 2));
-  await send(b, operations.slice(2, 3));
-  await assert.rejects(send(a, [...sharing.operations([sharing.draft('must roll back')]), operations[3]]), /3枚/);
-  assert.equal((await a.request('notes')).notes.length, 3);
-  await send(a, operations.slice(0, 3)); // Idempotent retries still work at the cap.
-  await send(other, [operations[3]]);
-  const notes = (await a.request('notes')).notes;
-  await send(a, [{ ...operations[0], baseVersion: notes[0].version, mutationId: crypto.randomUUID() }]);
-  const current = (await a.request('notes')).notes.find(note => note.id === operations[0].id);
-  await send(a, [{ ...operations[0], baseVersion: current.version, deleted: true, images: [], mutationId: crypto.randomUUID() }]);
-  await send(a, [operations[3]]);
-  assert.equal((await a.request('notes')).notes.filter(note => !note.deleted && note.images.length).length, 3);
-  const replacing = (await a.request('notes')).notes.find(note => note.id === operations[1].id);
-  const replacement = sharing.operations([sharing.draft('', [png])])[0];
-  await send(a, [replacement, { ...operations[1], baseVersion: replacing.version, deleted: true, images: [], mutationId: crypto.randomUUID() }]);
-  assert.equal((await a.request('notes')).notes.filter(note => !note.deleted && note.images.length).length, 3);
+  const categoryId = crypto.randomUUID();
+  await a.request('categories', 'POST', { mutationId: crypto.randomUUID(), categories: [{ id: categoryId, name: '仕事' }, { id: 'other', name: 'その他' }] });
+  const otherTab = sharing.operations(Array.from({ length: 6 }, () => sharing.draft('', [png])));
+  const workTab = sharing.operations(Array.from({ length: 6 }, () => sharing.draft('', [png], categoryId)));
+  await send(a, otherTab.slice(0, 2));
+  await send(b, otherTab.slice(2, 5));
+  await assert.rejects(send(a, [otherTab[5]]), /5件/);
+  await send(a, workTab.slice(0, 3));
+  await send(b, workTab.slice(3, 5));
+  await assert.rejects(send(a, [workTab[5]]), /5件/);
+  let notes = (await a.request('notes')).notes;
+  assert.equal(notes.filter(note => !note.deleted && note.categoryId === 'other' && note.images.length).length, 5);
+  assert.equal(notes.filter(note => !note.deleted && note.categoryId === categoryId && note.images.length).length, 5);
+  await send(a, otherTab.slice(0, 5)); // Idempotent retries still work at each tab's cap.
+  await send(a, workTab.slice(0, 5));
+  await send(other, [otherTab[5]]); // Image slots are isolated by room as well.
+  await send(a, [{ ...otherTab[0], baseVersion: notes.find(note => note.id === otherTab[0].id).version, mutationId: crypto.randomUUID() }]);
+  notes = (await a.request('notes')).notes;
+  await send(a, [{ ...otherTab[0], baseVersion: notes.find(note => note.id === otherTab[0].id).version, deleted: true, images: [], mutationId: crypto.randomUUID() }]);
+  await send(a, [otherTab[5]]);
+  notes = (await a.request('notes')).notes;
+  assert.equal(notes.filter(note => !note.deleted && note.categoryId === 'other' && note.images.length).length, 5);
+  const replacing = notes.find(note => note.id === workTab[1].id);
+  const replacement = sharing.operations([sharing.draft('', [png], categoryId)])[0];
+  await send(a, [replacement, { ...workTab[1], baseVersion: replacing.version, deleted: true, images: [], mutationId: crypto.randomUUID() }]);
+  notes = (await a.request('notes')).notes;
+  assert.equal(notes.filter(note => !note.deleted && note.categoryId === categoryId && note.images.length).length, 5);
 });
 
 test('garbage collection keeps attached and recent images and reclaims old abandoned chunks', async t => {

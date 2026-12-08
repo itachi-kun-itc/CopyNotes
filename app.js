@@ -1200,10 +1200,10 @@
     const moveFocus = media && document.activeElement === input;
     const button = row.querySelector('.copy-button');
     const video = Boolean(CopyNotesVideos.referenceId(note.images[0]));
-    const unsupported = attached && !(video ? CopyNotesVideos.canCopy() : CopyNotesImages.canCopy());
+    const unsupported = attached && (video || !CopyNotesImages.canCopy());
     button.disabled = !note.text.length && !attached || unsupported;
     button.removeAttribute('data-copied');
-    button.title = unsupported ? 'この形式・ブラウザではコピーできません。下のDLボタンをご利用ください' : video ? '動画をコピー（CopyNotes内に貼り付け）' : 'コピー';
+    button.title = video ? '動画は貼り付けできません。ダウンロードをご利用ください' : unsupported ? 'この形式・ブラウザではコピーできません。下のDLボタンをご利用ください' : 'コピー';
     button.setAttribute('aria-label', 'メモをコピー');
     const download = row.querySelector('.download-button');
     download.hidden = !attached;
@@ -1217,7 +1217,8 @@
     input.placeholder = pending ? '読み込み中…' : 'テキストを入力…';
     const attachImage = row.querySelector('.attach-image');
     attachImage.hidden = note.text.length > 0 || media;
-    attachImage.disabled = pending || note.text.length > 0 || media || imageNoteCount() >= CopyNotesImages.maxImageNotes && imageNoteCount(true) >= 1;
+    attachImage.disabled = pending || note.text.length > 0 || media
+      || imageNoteCount(false, null, row.dataset.categoryId || currentCategoryId()) >= CopyNotesImages.maxImageNotesPerCategory && imageNoteCount(true) >= 1;
     row.querySelector('.image-count').textContent = `${row.noteImages.length}/${CopyNotesImages.maxImages}`;
   }
 
@@ -1294,31 +1295,33 @@
     if (row.videoUrl) { URL.revokeObjectURL(row.videoUrl); row.videoUrl = null; }
   }
 
-  function imageNoteCount(videos = false, excludeId = null) {
+  function imageNoteCount(videos = false, excludeId = null, categoryId = currentCategoryId()) {
     const ids = new Set();
-    const matches = sources => sources?.length && Boolean(CopyNotesVideos.referenceId(sources[0])) === videos;
+    const matches = (sources, noteCategoryId) => sources?.length && Boolean(CopyNotesVideos.referenceId(sources[0])) === videos
+      && (videos || (noteCategoryId || 'other') === categoryId);
     if (activeTab === 'device') {
       // Read the small metadata directly, including changes from another tab.
       try {
         const saved = JSON.parse(localStorage.getItem(CopyNotesDeviceStorage.key) || '[]');
-        for (const note of saved) if (matches(note.images)) ids.add(note.id);
+        for (const note of saved) if (matches(note.images, note.categoryId)) ids.add(note.id);
       } catch { /* The normal persistence path reports storage failures. */ }
     }
     for (const note of activeTab === 'device' ? deviceNotes : sharedNotes) {
-      if (!note.deleted && matches(note.images)) ids.add(note.id);
+      if (!note.deleted && matches(note.images, note.categoryId)) ids.add(note.id);
     }
-    for (const row of list.children) if (!row.classList.contains('is-removing') && (matches(row.noteImages) || videos && row.provisionalVideo)) ids.add(row.dataset.noteId);
+    for (const row of list.children) if (!row.classList.contains('is-removing')
+      && (matches(row.noteImages, row.dataset.categoryId) || videos && row.provisionalVideo)) ids.add(row.dataset.noteId);
     if (excludeId) ids.delete(excludeId);
     return ids.size;
   }
 
   function updateImageButtons() {
-    const reached = imageNoteCount() >= CopyNotesImages.maxImageNotes;
     const videoReached = imageNoteCount(true) >= 1;
     for (const row of list.children) {
       const button = row.querySelector('.attach-image');
+      const reached = imageNoteCount(false, null, row.dataset.categoryId || currentCategoryId()) >= CopyNotesImages.maxImageNotesPerCategory;
       button.disabled = reached && videoReached || Boolean(row.pendingAttachments) || Boolean(row.provisionalVideo) || row.noteImages.length > 0 || row.querySelector('textarea').value.length > 0;
-      button.title = reached && videoReached ? '画像3枚・動画1本の上限に達しています' : '画像・動画を追加（画像20MiB、動画30秒・300MBまで）';
+      button.title = reached && videoReached ? 'この小タブの画像5件・保存先の動画1本の上限に達しています' : '画像は小タブごとに5件まで。動画は添付ボタンから選択できます';
       row.querySelector('.image-input').accept = reached ? 'video/*' : videoReached ? 'image/*' : 'image/*,video/*';
     }
   }
@@ -1328,9 +1331,13 @@
     if (row.provisionalVideo) { announce('この動画の処理完了を待つか、再試行してください'); return; }
     if (files.some(file => !/^(image|video)\//.test(file.type))) { announce('画像・動画のみ添付できます'); return; }
     const isVideo = file => file.type.startsWith('video/');
-    const blocked = file => rowContent(row).text.length > 0 || row.noteImages.length >= CopyNotesImages.maxImages || (isVideo(file) ? imageNoteCount(true, row.dataset.noteId) >= 1 : imageNoteCount() >= CopyNotesImages.maxImageNotes);
+    const categoryId = row.dataset.categoryId || currentCategoryId();
+    const categoryName = currentCategories().find(category => category.id === categoryId)?.name || 'その他';
+    const blocked = file => rowContent(row).text.length > 0 || row.noteImages.length >= CopyNotesImages.maxImages
+      || (isVideo(file) ? imageNoteCount(true, row.dataset.noteId) >= 1
+        : imageNoteCount(false, row.dataset.noteId, categoryId) >= CopyNotesImages.maxImageNotesPerCategory);
     const explain = file => announce(row.noteImages.length >= CopyNotesImages.maxImages ? '画像・動画は1つのメモに1つまでです'
-      : rowContent(row).text.length ? '文字と画像・動画は別々のメモにしてください' : isVideo(file) ? '動画は保存先ごとに1本までです' : (activeTab === 'device' ? '端末' : activeTab === 'group' ? 'グループ' : '共有') + 'の画像は3枚（3メモ分）までです');
+      : rowContent(row).text.length ? '文字と画像・動画は別々のメモにしてください' : isVideo(file) ? '動画は保存先ごとに1本までです' : `「${categoryName}」には画像は5件までです`);
     if (blocked(files[0])) { explain(files[0]); return; }
     const tab = activeTab, attachmentRoom = roomId;
     preparingImages++;
@@ -1353,7 +1360,7 @@
           const commit = async () => {
             await attachmentStorage?.refresh();
             if (!row.isConnected || activeTab !== tab || roomId !== attachmentRoom || row.classList.contains('is-removing')) return;
-            if (blocked(file)) throw new Error(video ? '動画は保存先ごとに1本までです' : '画像は保存先ごとに3枚までです');
+            if (blocked(file)) throw new Error(video ? '動画は保存先ごとに1本までです' : `「${categoryName}」には画像は5件までです`);
             row.provisionalVideo = null;
             row.noteImages.push(prepared);
             if (video && tab !== 'device') videoUploads.set(uploadKey(tab, attachmentRoom, prepared), { phase: 'uploading' });
@@ -1401,13 +1408,16 @@
       const reference = CopyNotesVideos.fromClipboard(event.clipboardData);
       if (reference) {
         event.preventDefault(); event.stopImmediatePropagation();
-        attachImages(row, [{ type: 'video/copynotes', reference }]); return;
+        announce('動画は貼り付けできません。添付ボタンから選択してください'); return;
       }
       const files = CopyNotesImages.filesFrom(event.clipboardData);
       if (!files.length && !input.readOnly) return;
       event.preventDefault(); event.stopImmediatePropagation();
-      if (files.length) attachImages(row, files);
-      else announce('文字と画像は別々のメモにしてください');
+      const videos = files.filter(file => file.type.startsWith('video/'));
+      const images = files.filter(file => file.type.startsWith('image/'));
+      if (videos.length) announce('動画は貼り付けできません。添付ボタンから選択してください');
+      if (images.length) attachImages(row, images);
+      else if (!videos.length) announce('文字と画像は別々のメモにしてください');
     }, true);
     row.addEventListener('beforeinput', event => { if (input.readOnly) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
     row.addEventListener('dragover', event => { if (Array.from(event.dataTransfer?.types || []).includes('Files')) event.preventDefault(); });
@@ -1415,7 +1425,10 @@
       const files = CopyNotesImages.filesFrom(event.dataTransfer);
       if (!files.length && !input.readOnly && !Array.from(event.dataTransfer?.types || []).includes('Files')) return;
       event.preventDefault(); event.stopImmediatePropagation();
-      if (files.length) attachImages(row, files);
+      const videos = files.filter(file => file.type.startsWith('video/'));
+      const images = files.filter(file => file.type.startsWith('image/'));
+      if (videos.length) announce('動画は貼り付けできません。添付ボタンから選択してください');
+      if (images.length) attachImages(row, images);
     }, true);
     const fileInput = row.querySelector('.image-input');
     row.querySelector('.attach-image').addEventListener('click', () => fileInput.click());
@@ -1470,7 +1483,7 @@
           button.setAttribute("data-copied", "");
           copiedTimer = setTimeout(() => button.removeAttribute("data-copied"), 1800);
         }
-        announce(CopyNotesVideos.referenceId(images[0]) ? '動画をコピーしました（同じサイトのCopyNotes内に貼り付けできます）' : 'コピーしました');
+        announce(CopyNotesVideos.referenceId(images[0]) ? '動画をコピーしました' : 'コピーしました');
       } catch (error) {
         if (images.length) {
           announce(CopyNotesVideos.referenceId(images[0]) ? error.message || '動画をコピーできませんでした' : error.message === 'このブラウザは画像のコピーに対応していません' ? error.message : '画像をコピーできませんでした');

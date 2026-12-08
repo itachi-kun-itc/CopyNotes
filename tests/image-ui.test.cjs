@@ -296,27 +296,50 @@ test('image notes have independent copy and download actions; unsupported clipbo
   }
 });
 
-test('device and shared tabs each accept three image memos and reject a fourth, including overlapping pastes', async () => {
+test('device and shared tabs each accept five images in Other and reject a sixth, including overlapping pastes', async () => {
   const app = boot({ authenticated: true }); await app.ready; await new Promise(setImmediate);
   for (const tab of [0, 1]) {
     app.tab(tab);
-    while (app.list.children.length < 4) app.add();
+    while (app.list.children.length < 6) app.add();
     const rows = [...app.list.children];
     for (const row of rows) paste(row, [photo]);
     await Promise.all(rows.map(row => row.attachmentQueue));
-    assert.equal(app.list.children.filter(row => row.noteImages.length).length, 3);
-    assert.equal(rows[3].noteImages.length, 0);
-    assert.equal(rows[3].querySelector('.attach-image').disabled, false, 'the same button can still attach a video');
-    assert.equal(rows[3].querySelector('.image-input').accept, 'video/*');
-    paste(rows[3], [photo]);
-    assert.match(app.context.document.querySelector('#status').textContent, /3枚/);
+    assert.equal(app.list.children.filter(row => row.noteImages.length).length, 5);
+    assert.equal(rows[5].noteImages.length, 0);
+    assert.equal(rows[5].querySelector('.attach-image').disabled, false, 'the same button can still attach a video');
+    assert.equal(rows[5].querySelector('.image-input').accept, 'video/*');
+    paste(rows[5], [photo]);
+    assert.match(app.context.document.querySelector('#status').textContent, /5件/);
     // Deleting one image memo releases a slot for the empty memo.
     rows[0].remove();
-    const input = rows[3].querySelector('textarea'); input.dispatchEvent({ type: 'input' });
-    assert.equal(rows[3].querySelector('.attach-image').disabled, false);
-    paste(rows[3], [photo]); await rows[3].attachmentQueue;
-    assert.equal(rows[3].noteImages.length, 1);
+    const input = rows[5].querySelector('textarea'); input.dispatchEvent({ type: 'input' });
+    assert.equal(rows[5].querySelector('.attach-image').disabled, false);
+    paste(rows[5], [photo]); await rows[5].attachmentQueue;
+    assert.equal(rows[5].noteImages.length, 1);
   }
+});
+
+test('device image capacity is five per small tab rather than five for the whole workspace', async () => {
+  const categoryId = crypto.randomUUID();
+  const savedDisk = new Map([['copynotes.categories.v1.device', JSON.stringify({
+    categories: [{ id: categoryId, name: '仕事' }, { id: 'other', name: 'その他' }], selectedCategoryId: 'other',
+  })]]);
+  const app = boot({ savedDisk }); await app.ready;
+  while (app.list.children.length < 6) app.add();
+  const otherRows = [...app.list.children];
+  for (const row of otherRows) paste(row, [photo]);
+  await Promise.all(otherRows.map(row => row.attachmentQueue));
+  assert.equal(otherRows.filter(row => row.noteImages.length).length, 5);
+
+  const button = [...app.context.document.querySelector('#categoryChoices').children].find(item => item.dataset.categoryId === categoryId);
+  const clickHandler = app.context.document.querySelector('#categoryBar').listeners.click.find(listener => !listener.capture).callback;
+  clickHandler({ target: button, preventDefault() {}, stopPropagation() {} });
+  while (app.list.children.length < 12) app.add();
+  const workRows = [...app.list.children].slice(6);
+  for (const row of workRows) paste(row, [photo]);
+  await Promise.all(workRows.map(row => row.attachmentQueue));
+  assert.equal(workRows.filter(row => row.noteImages.length).length, 5);
+  assert.equal(app.list.children.filter(row => row.noteImages.length).length, 10);
 });
 
 test('a full-size attachment is durable before it appears and reloads with the same data', async () => {
@@ -332,7 +355,7 @@ test('a full-size attachment is durable before it appears and reloads with the s
   assert.equal(reloaded.row().noteImages[0], src);
 });
 
-test('the existing attachment button accepts one video per device and shared tab alongside three images, including overlapping attachments', async () => {
+test('the attachment button accepts one video per workspace alongside five images per small tab', async () => {
   const { IDBFactory } = require('fake-indexeddb');
   const indexedDB = new IDBFactory(), app = boot({ indexedDB, authenticated: true });
   await settled(app);
@@ -342,51 +365,54 @@ test('the existing attachment button accepts one video per device and shared tab
   app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: async () => reference };
   for (const tab of [0, 1]) {
     app.tab(tab);
-    while (app.list.children.length < 5) app.add();
+    while (app.list.children.length < 8) app.add();
     const rows = [...app.list.children];
-    for (const row of rows.slice(0, 2)) paste(row, [{ type: 'video/mp4' }]);
+    for (const row of rows.slice(0, 2)) {
+      const picker = row.querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' });
+    }
     await Promise.all(rows.slice(0, 2).map(row => row.attachmentQueue));
     assert.equal(rows[0].noteImages[0], reference);
     assert.equal(rows[1].noteImages.length, 0);
-    paste(rows[1], [{ type: 'video/mp4' }]);
+    const secondVideo = rows[1].querySelector('.image-input'); secondVideo.files = [blob]; secondVideo.dispatchEvent({ type: 'change' });
     assert.match(app.context.document.querySelector('#status').textContent, /1本/);
     assert.equal(rows[0].querySelector('video').controls, true);
-    assert.equal(rows[0].querySelector('.copy-button').disabled, false);
+    assert.equal(rows[0].querySelector('.copy-button').disabled, true);
     assert.equal(rows[0].querySelector('.download-button').hidden, false);
-    for (const row of rows.slice(1, 4)) paste(row, [photo]);
-    await Promise.all(rows.slice(1, 4).map(row => row.attachmentQueue));
-    assert.equal(rows.filter(row => row.noteImages[0] === photo.src).length, 3);
-    assert.equal(rows[4].querySelector('.attach-image').disabled, true);
-    rows[0].remove(); rows[4].querySelector('textarea').dispatchEvent({ type: 'input' });
-    assert.equal(rows[4].querySelector('.image-input').accept, 'video/*');
-    paste(rows[4], [{ type: 'video/mp4' }]); await rows[4].attachmentQueue;
-    assert.equal(rows[4].noteImages[0], reference);
+    for (const row of rows.slice(1, 7)) paste(row, [photo]);
+    await Promise.all(rows.slice(1, 7).map(row => row.attachmentQueue));
+    assert.equal(rows.filter(row => row.noteImages[0] === photo.src).length, 5);
+    assert.equal(rows[7].noteImages.length, 0);
+    assert.equal(rows[7].querySelector('.attach-image').disabled, true);
+    rows[0].remove(); rows[7].querySelector('textarea').dispatchEvent({ type: 'input' });
+    assert.equal(rows[7].querySelector('.attach-image').disabled, false);
+    assert.equal(rows[7].querySelector('.image-input').accept, 'video/*');
+    const picker = rows[7].querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' });
+    await rows[7].attachmentQueue;
+    assert.equal(rows[7].noteImages[0], reference);
   }
 });
 
-test('copied videos paste into another tab without text or extra video slots and survive reload', async () => {
+test('video attachment remains available, but clipboard paste of video is rejected', async () => {
   const { IDBFactory } = require('fake-indexeddb');
   const indexedDB = new IDBFactory(), app = boot({ indexedDB, authenticated: true }); await settled(app);
   const reference = app.context.CopyNotesVideos.prefix + crypto.randomUUID(), blob = new Blob(['original'], { type: 'video/mp4' });
   await app.context.CopyNotesVideos.put(reference, blob, { mime: blob.type, bytes: blob.size, duration: 30 });
-  let copied;
-  app.context.navigator.clipboard.writeText = async value => { copied = value; };
   app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: async () => reference };
   if (!app.row()) app.add();
-  paste(app.row(), [{ type: 'video/mp4' }]); await app.row().attachmentQueue;
-  app.row().querySelector('.copy-button').click(); await new Promise(setImmediate);
-  assert.match(copied, /CopyNotes動画:/);
-  const reloaded = boot({ indexedDB, savedDisk: app.disk }); await settled(reloaded);
-  assert.equal(reloaded.row().noteImages[0], reference);
-  app.tab(1); app.add();
-  const row = app.row();
-  row.dispatchEvent({ type: 'paste', clipboardData: { getData: () => copied } });
-  await row.attachmentQueue;
-  assert.equal(row.noteImages[0], reference); assert.equal(row.querySelector('textarea').value, '');
+  const videoRow = app.row(), picker = videoRow.querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' });
+  await videoRow.attachmentQueue;
+  assert.equal(videoRow.noteImages[0], reference);
+  assert.equal(videoRow.querySelector('.copy-button').disabled, true);
+  assert.equal(videoRow.querySelector('.download-button').hidden, false);
+
   app.add(); const empty = app.list.children.at(-1);
-  empty.dispatchEvent({ type: 'paste', clipboardData: { getData: () => copied } });
+  empty.dispatchEvent({ type: 'paste', clipboardData: { getData: () => 'CopyNotes動画:' + reference } });
   assert.equal(empty.noteImages.length, 0);
-  assert.match(app.context.document.querySelector('#status').textContent, /1本/);
+  assert.equal(empty.querySelector('textarea').value, '');
+  assert.match(app.context.document.querySelector('#status').textContent, /動画は貼り付けできません/);
+  paste(empty, [blob]);
+  assert.equal(empty.noteImages.length, 0);
+  assert.match(app.context.document.querySelector('#status').textContent, /動画は貼り付けできません/);
 });
 
 test('video selection immediately shows a temporary preview and spinner, reserves the slot, then releases its preview URL', async () => {
@@ -415,7 +441,7 @@ test('video selection immediately shows a temporary preview and spinner, reserve
   assert.equal(row.noteImages.length, 0, 'the provisional file never becomes a stored note reference');
   app.add(); const other = app.list.children.at(-1);
   paste(other, [blob]); assert.equal(other.noteImages.length, 0);
-  assert.match(app.context.document.querySelector('#status').textContent, /1本/);
+  assert.match(app.context.document.querySelector('#status').textContent, /動画は貼り付けできません/);
   await until(() => Boolean(finish)); finish(reference); await row.attachmentQueue;
   assert.equal(row.noteImages[0], reference);
   assert.equal(row.querySelector('video').controls, true);
@@ -434,7 +460,7 @@ test('failed video preparation keeps the temporary attachment and retries the sa
   app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: async file => {
     assert.equal(file, blob); if (++attempts === 1) throw new Error('端末への保存に失敗'); return reference;
   } };
-  paste(row, [blob]); await row.attachmentQueue;
+  const picker = row.querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' }); await row.attachmentQueue;
   assert.equal(row.querySelector('.video-upload-status').hidden, false);
   assert.equal(row.querySelector('.video-spinner').hidden, true);
   assert.equal(row.querySelector('.video-retry').hidden, false);
@@ -802,7 +828,7 @@ test('shared and group video uploads show a spinner through note acknowledgement
     const reference = app.context.CopyNotesVideos.prefix + crypto.randomUUID();
     await app.context.CopyNotesVideos.put(reference, blob, { mime: blob.type, bytes: blob.size, duration: 30 });
     app.context.CopyNotesVideos = { ...app.context.CopyNotesVideos, prepare: async () => reference };
-    paste(row, [blob]); await row.attachmentQueue;
+    const picker = row.querySelector('.image-input'); picker.files = [blob]; picker.dispatchEvent({ type: 'change' }); await row.attachmentQueue;
     assert.equal(row.querySelector('.video-spinner').hidden, false, 'spinner continues while waiting to synchronize');
     block = true; const syncing = app.runAutoSync(); await until(() => started);
     assert.equal(row.querySelector('.video-upload-status').hidden, false);
