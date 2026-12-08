@@ -720,7 +720,9 @@
     if (!categoryScrollPointer.moved) {
       categoryScrollPointer.moved = true;
       categoryChoices.classList.add('is-pointer-dragging');
-      try { categoryChoices.setPointerCapture?.(event.pointerId); } catch {}
+      const captureTarget = event.target.closest?.('.category-button') || categoryChoices;
+      categoryScrollPointer.captureTarget = captureTarget;
+      try { captureTarget.setPointerCapture?.(event.pointerId); } catch {}
       clearTimeout(categoryPressTimer);
     }
     for (const sample of samples) {
@@ -750,7 +752,12 @@
     if (allowMomentum && completed.moved && completed.pointerType === 'touch') startCategoryMomentum(completed.velocity);
   };
   categoryChoices.addEventListener('pointerup', event => finishCategoryScroll(event, true));
-  for (const type of ['pointercancel', 'lostpointercapture']) categoryChoices.addEventListener(type, event => finishCategoryScroll(event));
+  categoryChoices.addEventListener('pointercancel', event => finishCategoryScroll(event));
+  categoryChoices.addEventListener('lostpointercapture', event => {
+    if (categoryScrollPointer?.pointerId === event.pointerId && categoryScrollPointer.captureTarget === event.target) {
+      finishCategoryScroll(event);
+    }
+  });
   categoryChoices.addEventListener('click', event => {
     if (!suppressCategoryClick) return;
     event.preventDefault(); event.stopImmediatePropagation(); suppressCategoryClick = false;
