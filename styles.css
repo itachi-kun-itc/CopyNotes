@@ -223,7 +223,9 @@ button { -webkit-tap-highlight-color: transparent; }
   border: 1px solid var(--glass-border); border-radius: 999px;
   background: var(--tab-bg);
   background:
-    radial-gradient(ellipse 92px 44px at var(--tab-light, 50%) 0%, var(--glass-inset), transparent 76%),
+    radial-gradient(ellipse 72% 110% at 24% 0%, color-mix(in srgb, var(--glass-inset) 24%, transparent), transparent 72%),
+    radial-gradient(ellipse 48% 78% at 82% 100%, color-mix(in srgb, var(--focus) 11%, transparent), transparent 78%),
+    radial-gradient(ellipse 92px 44px at var(--tab-light, 50%) 0%, color-mix(in srgb, var(--glass-inset) 42%, transparent), transparent 76%),
     linear-gradient(145deg,
       color-mix(in srgb, var(--surface) 74%, transparent),
       color-mix(in srgb, var(--surface) 42%, transparent) 56%,
@@ -250,7 +252,12 @@ button { -webkit-tap-highlight-color: transparent; }
   font-size: 14px; font-weight: 500; cursor: pointer; touch-action: none;
   transition: color 180ms, transform 180ms;
 }
+.workspace-tab-label { display: inline-block; }
 .workspace-tab[aria-selected="true"] { color: var(--tab-selected); font-weight: 650; }
+.workspace-tab[aria-selected="true"] .workspace-tab-label {
+  -webkit-filter: url(#workspace-tab-label-refraction);
+  filter: url(#workspace-tab-label-refraction);
+}
 .workspace-tab:active:not(:disabled) { background: transparent; transform: scale(.97); }
 .workspace-tab:disabled { opacity: 1; -webkit-text-fill-color: currentColor; cursor: default; }
 .workspace-tab:focus-visible { outline: 2px solid #829c8e; outline-offset: -3px; }
@@ -260,7 +267,7 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .category-choices {
   display: flex; flex: 0 1 max-content; width: max-content; max-width: calc(100% - 120px); min-width: 0;
-  gap: 6px; overflow-x: scroll; overflow-y: hidden;
+  gap: 6px; overflow-x: auto; overflow-y: hidden;
   overscroll-behavior-x: contain; scroll-behavior: auto; touch-action: pan-y pinch-zoom; cursor: grab;
   user-select: none; -webkit-user-select: none;
   scrollbar-width: thin; scrollbar-color: var(--focus) transparent;
