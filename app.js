@@ -132,7 +132,6 @@
     catch { storageWarning(); }
   }
   let tabMotion;
-  let workspaceTabBar;
   const syncStatus = document.querySelector('#syncStatus');
   const sharingLogin = document.querySelector('#sharingLogin');
   const loginDialog = document.querySelector('#loginDialog');
@@ -450,13 +449,9 @@
     updateImageButtons();
     for (const row of list.children) updateVideoStatus(row);
     document.querySelector('.workspace-tabs').dataset.active = activeTab;
-    if (workspaceTabBar) workspaceTabBar.update(activeTab, busy);
-    else {
-      for (const [name, tab] of [['device', deviceTab], ['shared', sharedTab], ['group', groupTab]]) {
-        tab.setAttribute('aria-selected', String(activeTab === name));
-        tab.tabIndex = activeTab === name ? 0 : -1;
-      }
-      tabMotion?.sync();
+    for (const [name, tab] of [['device', deviceTab], ['shared', sharedTab], ['group', groupTab]]) {
+      tab.setAttribute('aria-selected', String(activeTab === name));
+      tab.tabIndex = activeTab === name ? 0 : -1;
     }
     document.querySelector('#notesPanel').setAttribute('aria-labelledby', activeTab + 'Tab');
     const accountLabel = authenticated ? 'ログイン中' : 'ログイン';
@@ -472,10 +467,9 @@
     syncButton.setAttribute('aria-busy', String(busy && shared && authenticated));
     addButton.disabled = shared && !authenticated;
     addButton.hidden = shared && !authenticated;
-    if (!workspaceTabBar) {
-      sharedTab.disabled = busy;
-      groupTab.disabled = busy;
-    }
+    sharedTab.disabled = busy;
+    groupTab.disabled = busy;
+    tabMotion?.sync();
     loginSubmit.disabled = busy || !shared;
     logoutButton.disabled = busy || !shared;
     document.querySelector('#sharingLoginButton').disabled = busy || !shared;
@@ -1043,15 +1037,9 @@
     if (authenticated) await cloudAction(false, true);
   }
 
-  if (globalThis.CopyNotesTabBar?.mount) {
-    workspaceTabBar = CopyNotesTabBar.mount(document.querySelector('#workspaceTabs'), {
-      value: activeTab, busy, onValueChange: setTab,
-    });
-  } else {
-    tabMotion = CopyNotesTabs.attach(document.querySelector('.workspace-tabs'), {
-      onChange: index => setTab(['device', 'shared', 'group'][index]),
-    });
-  }
+  tabMotion = CopyNotesTabs.attach(document.querySelector('.workspace-tabs'), {
+    onChange: index => setTab(['device', 'shared', 'group'][index]),
+  });
   accountButton.addEventListener('click', openLogin);
   document.querySelector('#sharingLoginButton').addEventListener('click', openLogin);
   closeLogin.addEventListener('click', () => loginDialog.close());
