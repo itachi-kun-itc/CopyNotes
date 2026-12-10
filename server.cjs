@@ -36,6 +36,11 @@ const files = new Map([
   ["/assets/vendor/libphonenumber-max.js", ["assets/vendor/libphonenumber-max.js", "text/javascript; charset=utf-8"]],
   ["/assets/vendor/libphonenumber-LICENSE.txt", ["assets/vendor/libphonenumber-LICENSE.txt", "text/plain; charset=utf-8"]],
   ["/assets/vendor/libphonenumber-LICENSE-Apache.txt", ["assets/vendor/libphonenumber-LICENSE-Apache.txt", "text/plain; charset=utf-8"]],
+  ["/assets/vendor/workspace-tab-bar.js", ["assets/vendor/workspace-tab-bar.js", "text/javascript; charset=utf-8"]],
+  ["/assets/vendor/glisse-LICENSE.txt", ["assets/vendor/glisse-LICENSE.txt", "text/plain; charset=utf-8"]],
+  ["/assets/vendor/react-LICENSE.txt", ["assets/vendor/react-LICENSE.txt", "text/plain; charset=utf-8"]],
+  ["/assets/vendor/react-dom-LICENSE.txt", ["assets/vendor/react-dom-LICENSE.txt", "text/plain; charset=utf-8"]],
+  ["/assets/vendor/scheduler-LICENSE.txt", ["assets/vendor/scheduler-LICENSE.txt", "text/plain; charset=utf-8"]],
 ]);
 
 http.createServer(async (request, response) => {

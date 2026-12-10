@@ -29,23 +29,10 @@
   <script src="touch-notes.js" defer></script>
   <script src="reorder-notes.js" defer></script>
   <script src="workspace-tabs.js" defer></script>
+  <script src="assets/vendor/workspace-tab-bar.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
-  <svg class="workspace-tab-filter-defs" aria-hidden="true" focusable="false" width="0" height="0">
-    <defs>
-      <filter id="workspace-tab-refraction" x="-16%" y="-28%" width="132%" height="156%" color-interpolation-filters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="0.009 0.018" numOctaves="1" seed="6" result="lensMap" />
-        <feGaussianBlur in="lensMap" stdDeviation="1.4" result="softLensMap" />
-        <feDisplacementMap in="SourceGraphic" in2="softLensMap" scale="13" xChannelSelector="R" yChannelSelector="G" />
-      </filter>
-      <filter id="workspace-tab-label-refraction" x="-12%" y="-20%" width="124%" height="140%" color-interpolation-filters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.024" numOctaves="1" seed="6" result="textLensMap" />
-        <feGaussianBlur in="textLensMap" stdDeviation="2.2" result="softTextLensMap" />
-        <feDisplacementMap in="SourceGraphic" in2="softTextLensMap" scale="0.9" xChannelSelector="R" yChannelSelector="G" />
-      </filter>
-    </defs>
-  </svg>
   <div class="system-bar-background" aria-hidden="true"></div>
   <main class="notes" aria-label="コピーメモ">
     <header class="toolbar">
@@ -65,11 +52,13 @@
       </div>
       <button id="accountButton" class="account-button" type="button" aria-haspopup="dialog" aria-controls="loginDialog" aria-busy="false" disabled>ログイン</button>
     </header>
-    <nav class="workspace-tabs" data-active="device" role="tablist" aria-label="メモの保存先">
-      <button id="deviceTab" class="workspace-tab" type="button" role="tab" aria-selected="true" aria-controls="notesPanel" tabindex="0"><span class="workspace-tab-label">端末</span></button>
-      <button id="sharedTab" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="notesPanel" tabindex="-1"><span class="workspace-tab-label">共有</span></button>
-      <button id="groupTab" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="notesPanel" tabindex="-1"><span class="workspace-tab-label">グループ</span></button>
-    </nav>
+    <div id="workspaceTabs" class="workspace-tabs" data-active="device">
+      <nav class="workspace-tab-fallback" role="tablist" aria-label="メモの保存先">
+        <button id="deviceTab" class="workspace-tab" type="button" role="tab" aria-selected="true" aria-controls="notesPanel" tabindex="0"><span class="workspace-tab-label">端末</span></button>
+        <button id="sharedTab" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="notesPanel" tabindex="-1"><span class="workspace-tab-label">共有</span></button>
+        <button id="groupTab" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="notesPanel" tabindex="-1"><span class="workspace-tab-label">グループ</span></button>
+      </nav>
+    </div>
     <section id="notesPanel" role="tabpanel" aria-labelledby="deviceTab">
       <div id="categoryBar" class="category-bar" role="group" aria-label="メモの小タブ">
         <div id="categoryChoices" class="category-choices" role="group" aria-label="作成した小タブ" tabindex="0"></div>

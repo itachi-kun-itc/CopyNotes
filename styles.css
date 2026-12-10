@@ -208,59 +208,30 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .account-button { margin-left: auto; white-space: nowrap; }
 .workspace-tabs {
-  position: relative; isolation: isolate; display: flex; flex-shrink: 0; gap: 4px;
-  margin-bottom: 22px; padding: 5px; border: 1px solid var(--glass-border); border-radius: 999px;
-  background: var(--tabs-bg);
-  box-shadow: 0 8px 28px #243b3615, inset 0 1px 0 var(--glass-inset), inset 0 -1px 0 #ffffff20;
-  -webkit-backdrop-filter: blur(26px) saturate(1.75);
-  backdrop-filter: blur(26px) saturate(1.75);
-  touch-action: none;
+  display: flex; flex-shrink: 0; justify-content: center; margin-bottom: 22px; touch-action: none;
 }
-.workspace-tab-filter-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
-.workspace-tabs::before {
-  content: ""; position: absolute; z-index: 0; left: 5px; top: 5px;
-  width: var(--tab-width, calc((100% - 18px) / 3)); height: calc(100% - 10px);
-  border: 1px solid var(--glass-border); border-radius: 999px;
-  background: var(--tab-bg);
-  background:
-    radial-gradient(ellipse 72% 110% at 24% 0%, color-mix(in srgb, var(--glass-inset) 24%, transparent), transparent 72%),
-    radial-gradient(ellipse 48% 78% at 82% 100%, color-mix(in srgb, var(--focus) 11%, transparent), transparent 78%),
-    radial-gradient(ellipse 92px 44px at var(--tab-light, 50%) 0%, color-mix(in srgb, var(--glass-inset) 42%, transparent), transparent 76%),
-    linear-gradient(145deg,
-      color-mix(in srgb, var(--surface) 74%, transparent),
-      color-mix(in srgb, var(--surface) 42%, transparent) 56%,
-      color-mix(in srgb, var(--focus) 12%, transparent));
-  -webkit-backdrop-filter: blur(16px) saturate(1.9) brightness(1.06);
-  backdrop-filter: blur(16px) saturate(1.9) brightness(1.06);
-  -webkit-backdrop-filter: url(#workspace-tab-refraction) blur(3px) saturate(1.9) brightness(1.06);
-  backdrop-filter: url(#workspace-tab-refraction) blur(3px) saturate(1.9) brightness(1.06);
-  box-shadow: 0 4px 14px #263d3618, inset 0 1px 0 var(--glass-inset), inset 0 -1px 0 #ffffff32;
-  transform: translate3d(var(--tab-x, 0px), var(--tab-y, 0px), 0) scale(var(--tab-scale-x, 1), var(--tab-scale-y, 1));
-  will-change: transform;
-  transition: box-shadow 180ms, filter 180ms; pointer-events: none;
+.workspace-tab-bar {
+  --lg-foreground: var(--tab-text);
+  --lg-muted: var(--tab-text);
+  --lg-field-glass: color-mix(in srgb, var(--surface) 70%, transparent);
+  --lg-field-glass-active: color-mix(in srgb, var(--surface) 86%, transparent);
+  --lg-field-outline: var(--glass-border);
+  --lg-field-shine: var(--glass-shine);
 }
-.workspace-tabs[data-active="shared"] { --tab-x: calc(100% + 4px); }
-.workspace-tabs[data-active="group"] { --tab-x: calc(200% + 8px); }
-.workspace-tabs.is-tab-pressed::before {
-  filter: brightness(1.06);
-  box-shadow: 0 6px 18px #263d3624, inset 0 1px 2px var(--glass-inset), inset 0 -1px 0 #ffffff32;
+.workspace-tab-bar.lg-tab-bar[data-icons] { --lg-tab-selected: var(--tab-selected); }
+.workspace-tab-bar .lg-tab { font-family: inherit; }
+.workspace-tab-fallback {
+  display: flex; flex-shrink: 0; gap: 4px; padding: 5px; border: 1px solid var(--glass-border);
+  border-radius: 999px; background: var(--tabs-bg); box-shadow: 0 8px 28px #243b3615;
+  -webkit-backdrop-filter: blur(26px) saturate(1.75); backdrop-filter: blur(26px) saturate(1.75);
 }
-.workspace-tabs.is-tab-dragging, .workspace-tabs.is-tab-dragging .workspace-tab { cursor: grabbing; }
 .workspace-tab {
-  position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 44px; padding: 10px 16px;
-  border: 0; border-radius: 999px; color: var(--tab-text); background: transparent;
-  font-size: 14px; font-weight: 500; cursor: pointer; touch-action: none;
-  transition: color 180ms, transform 180ms;
+  min-width: 92px; min-height: 44px; padding: 10px 16px; border: 0; border-radius: 999px;
+  color: var(--tab-text); background: transparent; font: inherit; font-size: 14px; cursor: pointer;
 }
-.workspace-tab-label { display: inline-block; }
 .workspace-tab[aria-selected="true"] { color: var(--tab-selected); font-weight: 650; }
-.workspace-tab[aria-selected="true"] .workspace-tab-label {
-  -webkit-filter: url(#workspace-tab-label-refraction);
-  filter: url(#workspace-tab-label-refraction);
-}
-.workspace-tab:active:not(:disabled) { background: transparent; transform: scale(.97); }
-.workspace-tab:disabled { opacity: 1; -webkit-text-fill-color: currentColor; cursor: default; }
-.workspace-tab:focus-visible { outline: 2px solid #829c8e; outline-offset: -3px; }
+.workspace-tab:disabled { opacity: .45; cursor: default; }
+.workspace-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
 .category-bar {
   position: relative; display: flex; align-items: center; gap: 8px; flex-shrink: 0; width: 100%; min-width: 0;
   min-height: 42px; margin: -13px 0 14px; touch-action: pan-x pan-y;
@@ -303,8 +274,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .category-actions .category-delete { color: var(--danger); }
 .note-row[hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .workspace-tabs::before, .workspace-tab { transition: none; }
-  .workspace-tab:active:not(:disabled) { transform: none; }
+  .workspace-tab-fallback, .workspace-tab { transition: none; }
 }
 .sync-status { margin: -4px 0 16px; color: var(--subtle); font-size: 12px; line-height: 1.6; }
 .sharing-login { padding: 28px 18px; text-align: center; border: 1px dashed var(--focus); border-radius: 14px; }
@@ -378,24 +348,27 @@ button { -webkit-tap-highlight-color: transparent; }
 .login-dialog[data-mode="logout"] .login-error:empty { display: none; }
 [hidden] { display: none !important; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .toolbar-button, .account-button, .login-submit, .category-cancel, .workspace-tabs { background-color: var(--page); }
+  .toolbar-button, .account-button, .login-submit, .category-cancel, .workspace-tab-fallback,
+  .workspace-tab-bar > .lg-tab-bar-glass { background-color: var(--page); }
   .logout-button { background-color: var(--danger-bg); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .toolbar-button, .account-button, .login-submit, .category-cancel, .workspace-tabs { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--page); border-color: var(--border); }
-  .workspace-tabs::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); }
+  .toolbar-button, .account-button, .login-submit, .category-cancel, .workspace-tab-fallback { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--page); border-color: var(--border); }
+  .workspace-tab-bar > .lg-tab-bar-glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--page); }
   .logout-button { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--danger-bg); border-color: var(--border); }
 }
 @media (prefers-contrast: more) {
-  .toolbar-button, .account-button, .login-submit, .workspace-tabs { border-color: var(--focus); }
-  .toolbar-button, .account-button, .login-submit, .workspace-tab { color: var(--text); }
+  .toolbar-button, .account-button, .login-submit, .workspace-tab-fallback { border-color: var(--focus); }
+  .toolbar-button, .account-button, .login-submit, .workspace-tab, .workspace-tab-bar .lg-tab { color: var(--text); }
   .logout-button { color: var(--danger); border-color: var(--danger); }
 }
 @media (forced-colors: active) {
   :root[data-theme] { --page: Canvas; --surface: Canvas; --text: CanvasText; --border: ButtonText; --muted: CanvasText; --subtle: CanvasText; --focus: Highlight; --link: LinkText; --hover: Canvas; --pressed: Canvas; --danger: CanvasText; --danger-bg: Canvas; }
-  body::before, .toolbar-button::before, .account-button::before, .login-submit::before, .logout-button::before, .workspace-tabs::before { display: none; }
-  .toolbar-button, .account-button, .login-submit, .logout-button, .workspace-tabs, .workspace-tab { background: Canvas; color: CanvasText; border: 1px solid ButtonText; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .workspace-tab[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -3px; }
+  body::before, .toolbar-button::before, .account-button::before, .login-submit::before, .logout-button::before { display: none; }
+  .toolbar-button, .account-button, .login-submit, .logout-button, .workspace-tab-fallback, .workspace-tab-bar { background: Canvas; color: CanvasText; border: 1px solid ButtonText; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .workspace-tab-bar > .lg-tab-bar-glass, .workspace-tab-bar .lg-tab-lens { display: none; }
+  .workspace-tab-bar .lg-tab { color: CanvasText; }
+  .workspace-tab-bar .lg-tab[aria-selected="true"], .workspace-tab[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -3px; }
   .category-button, .add-category, .category-actions button { color: ButtonText; border-color: ButtonText; background: Canvas; }
   .category-button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
