@@ -208,10 +208,9 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .account-button { margin-left: auto; white-space: nowrap; }
 .workspace-tabs {
-  display: flex; flex-shrink: 0; margin-bottom: 22px; touch-action: none;
+  display: flex; flex-shrink: 0; justify-content: center; margin-bottom: 22px; touch-action: none;
 }
 .workspace-tab-bar {
-  display: flex; width: 100%;
   --lg-foreground: var(--tab-text);
   --lg-muted: var(--tab-text);
   --lg-field-glass: color-mix(in srgb, var(--surface) 70%, transparent);
@@ -219,7 +218,6 @@ button { -webkit-tap-highlight-color: transparent; }
   --lg-field-outline: var(--glass-border);
   --lg-field-shine: var(--glass-shine);
 }
-.workspace-tab-bar > .lg-tab-labels:not(.lg-tab-lensed) { flex: 1 1 auto; }
 .workspace-tab-bar.lg-tab-bar[data-icons] { --lg-tab-selected: var(--tab-selected); }
 .workspace-tab-bar .lg-tab { font-family: inherit; }
 .workspace-tab-fallback {

@@ -31,7 +31,6 @@ function glyph(d) {
 
 function WorkspaceTabBar({ value, busy, onValueChange }) {
   const [preference, setPreference] = useState(() => globalThis.CopyNotesTheme?.get() || "light");
-  const [tabWidth, setTabWidth] = useState(0);
   const theme = preference === "system" ? document.documentElement.dataset.theme : preference;
   const dark = theme === "dark" || theme === "navy";
 
@@ -46,20 +45,6 @@ function WorkspaceTabBar({ value, busy, onValueChange }) {
       else tab.removeAttribute("aria-disabled");
     });
   }, [busy, value]);
-  useLayoutEffect(() => {
-    const bar = document.getElementById("workspaceTabBar");
-    if (!bar) return;
-    const fitTabs = () => {
-      const style = getComputedStyle(bar);
-      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-      const width = (bar.clientWidth - padding) / items.length;
-      if (width > 0) setTabWidth(current => Math.abs(current - width) < 0.1 ? current : width);
-    };
-    fitTabs();
-    const observer = new ResizeObserver(fitTabs);
-    observer.observe(bar);
-    return () => observer.disconnect();
-  }, []);
 
   return (
     <TabBar
@@ -67,7 +52,6 @@ function WorkspaceTabBar({ value, busy, onValueChange }) {
       className="workspace-tab-bar"
       aria-label="メモの保存先"
       data-theme={dark ? "dark" : "light"}
-      style={{ "--lg-tab-width": tabWidth ? `${tabWidth}px` : undefined }}
       items={items}
       value={value}
       onValueChange={next => {
